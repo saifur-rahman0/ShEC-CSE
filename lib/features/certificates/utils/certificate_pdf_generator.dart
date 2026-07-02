@@ -24,6 +24,14 @@ class CertificatePdfGenerator {
     String certificateType = 'Appreciation',
     String? notes,
     bool isAlumni = false,
+    Uint8List? signature1Bytes,
+    Uint8List? signature2Bytes,
+    String signature1Name = 'Club President',
+    String signature1Subtitle = 'ShEC CPC',
+    String signature2Name = 'Head of Department',
+    String signature2Subtitle = 'Dept. of CSE, ShEC',
+    bool useStylizedSignature1 = false,
+    bool useStylizedSignature2 = false,
   }) async {
     final pdf = pw.Document();
 
@@ -99,6 +107,14 @@ class CertificatePdfGenerator {
                         _buildFooter(
                           formattedDate: formattedDate,
                           serialNumber: serialNumber,
+                          signature1Bytes: signature1Bytes,
+                          signature2Bytes: signature2Bytes,
+                          signature1Name: signature1Name,
+                          signature1Subtitle: signature1Subtitle,
+                          signature2Name: signature2Name,
+                          signature2Subtitle: signature2Subtitle,
+                          useStylizedSignature1: useStylizedSignature1,
+                          useStylizedSignature2: useStylizedSignature2,
                         ),
                       ],
                     ),
@@ -326,12 +342,25 @@ class CertificatePdfGenerator {
   static pw.Widget _buildFooter({
     required String formattedDate,
     required String serialNumber,
+    Uint8List? signature1Bytes,
+    Uint8List? signature2Bytes,
+    required String signature1Name,
+    required String signature1Subtitle,
+    required String signature2Name,
+    required String signature2Subtitle,
+    required bool useStylizedSignature1,
+    required bool useStylizedSignature2,
   }) {
     return pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       crossAxisAlignment: pw.CrossAxisAlignment.end,
       children: [
-        _buildSignatureBlock('Club President', 'ShEC CPC'),
+        _buildSignatureBlock(
+          title: signature1Name,
+          subtitle: signature1Subtitle,
+          imageBytes: signature1Bytes,
+          useStylized: useStylizedSignature1,
+        ),
 
         // Centre info block
         pw.Column(
@@ -362,18 +391,54 @@ class CertificatePdfGenerator {
           ],
         ),
 
-        _buildSignatureBlock('Head of Department', 'Dept. of CSE, ShEC'),
+        _buildSignatureBlock(
+          title: signature2Name,
+          subtitle: signature2Subtitle,
+          imageBytes: signature2Bytes,
+          useStylized: useStylizedSignature2,
+        ),
       ],
     );
   }
 
-  static pw.Widget _buildSignatureBlock(String title, String subtitle) {
+  static pw.Widget _buildSignatureBlock({
+    required String title,
+    required String subtitle,
+    Uint8List? imageBytes,
+    required bool useStylized,
+  }) {
+    pw.Widget signatureArea = pw.SizedBox(height: 30);
+    
+    if (imageBytes != null && !useStylized) {
+      try {
+        final img = pw.MemoryImage(imageBytes);
+        signatureArea = pw.Container(
+          height: 30,
+          child: pw.Image(img, fit: pw.BoxFit.contain),
+        );
+      } catch (_) {}
+    } else if (useStylized) {
+      signatureArea = pw.Container(
+        height: 30,
+        alignment: pw.Alignment.bottomCenter,
+        child: pw.Text(
+          title, // Use title/name as stylized signature
+          style: pw.TextStyle(
+            fontSize: 16,
+            fontStyle: pw.FontStyle.italic,
+            color: _navyMid,
+          ),
+        ),
+      );
+    }
+
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.center,
       children: [
+        signatureArea,
         pw.Container(
           width: 130,
-          margin: const pw.EdgeInsets.only(bottom: 5),
+          margin: const pw.EdgeInsets.only(bottom: 5, top: 2),
           decoration: const pw.BoxDecoration(
             border: pw.Border(
               bottom: pw.BorderSide(color: _navy, width: 0.8),
@@ -395,6 +460,7 @@ class CertificatePdfGenerator {
       ],
     );
   }
+
 
   /// Draws an L-bracket corner ornament using CustomPaint.
   static pw.Widget _buildCorner({bool flipH = false, bool flipV = false}) {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:ShEC_CSE/features/dashboard/screens/main_screen.dart';
 import 'package:ShEC_CSE/features/auth/screens/auth_animated_screen.dart';
 import 'package:ShEC_CSE/features/auth/screens/pending_approval_screen.dart';
+import 'package:ShEC_CSE/features/auth/screens/onboarding_screen.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 
@@ -62,8 +63,26 @@ class _SplashScreenState extends State<SplashScreen> {
     _navigateToNext();
   }
 
-  void _navigateToNext() {
+  Future<void> _navigateToNext() async {
     if (!mounted) return;
+
+    // Check if onboarding has ever been completed (cleared on re-install)
+      final onboardingDone = await OnboardingScreen.hasCompleted();
+    if (!mounted) return;
+
+    if (!onboardingDone) {
+      // Show onboarding wizard on fresh install / re-install
+      Navigator.of(context).pushReplacement(PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 800),
+        pageBuilder: (_, anim, __) =>
+            OnboardingScreen(isLoggedIn: widget.isLoggedIn),
+        transitionsBuilder: (_, anim, __, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: anim, curve: Curves.easeIn),
+          child: child,
+        ),
+      ));
+      return;
+    }
 
     Widget nextScreen;
     if (widget.isLoggedIn && currentProfile.value.id.isNotEmpty) {

@@ -7,6 +7,7 @@ class ResourceItem {
   final String semester;
   final String fileUrl;
   final String? uploadedBy;
+  final String resourceType; // 'notes' | 'past_paper' | 'pdf' | 'link' | 'other'
 
   ResourceItem({
     required this.id,
@@ -16,6 +17,7 @@ class ResourceItem {
     required this.semester,
     required this.fileUrl,
     this.uploadedBy,
+    this.resourceType = 'link',
   });
 
   factory ResourceItem.fromJson(Map<String, dynamic> json) {
@@ -27,6 +29,7 @@ class ResourceItem {
       semester: json['semester'] ?? '1st Semester',
       fileUrl: json['file_url'] ?? '',
       uploadedBy: json['uploaded_by'],
+      resourceType: json['resource_type'] ?? 'link',
     );
   }
 
@@ -38,6 +41,7 @@ class ResourceItem {
       'semester': semester,
       'file_url': fileUrl,
       'uploaded_by': uploadedBy,
+      'resource_type': resourceType,
     };
   }
 }

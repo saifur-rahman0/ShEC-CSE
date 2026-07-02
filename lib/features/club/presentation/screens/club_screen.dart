@@ -5,6 +5,7 @@ import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_backgro
 import '../../../../backend/services/auth_service.dart';
 import 'package:ShEC_CSE/core/services/tour_service.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/guided_tour_overlay.dart';
+import '../../screens/elections_list_screen.dart';
 
 class ClubScreen extends StatefulWidget {
   const ClubScreen({super.key});
@@ -88,6 +89,9 @@ class _ClubScreenState extends State<ClubScreen> {
                 Container(key: _aboutCardKey, child: _buildAboutCard(context)),
                 const SizedBox(height: 16),
                 _buildMissionVisionCard(context),
+                const SizedBox(height: 16),
+                _buildSectionTitle(context, 'Governance'),
+                _buildElectionsCard(context),
                 const SizedBox(height: 16),
                 _buildSectionTitle(context, 'Club Activities'),
                 Container(key: _activitiesCardKey, child: _buildActivitiesCard(context)),
@@ -239,6 +243,61 @@ class _ClubScreenState extends State<ClubScreen> {
               ),
             ),
           ],),
+      ),
+    );
+  }
+
+  Widget _buildElectionsCard(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      elevation: 0,
+      color: Colors.purple.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.purple.withValues(alpha: 0.2), width: 1.5),
+      ),
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const ElectionsListScreen()),
+          );
+        },
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.purple.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.how_to_vote_rounded, color: Colors.purple, size: 28),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Club Elections', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Vote for committee members and view election results.',
+                      style: TextStyle(color: colors.onSurface.withOpacity(0.6), fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(color: Colors.purple, shape: BoxShape.circle),
+                child: const Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.white),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

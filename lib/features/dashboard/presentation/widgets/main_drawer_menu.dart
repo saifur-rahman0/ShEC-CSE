@@ -28,6 +28,7 @@ import 'package:ShEC_CSE/features/permissions/screens/committee_permissions_scre
 import 'package:ShEC_CSE/features/dashboard/screens/feedback_screen.dart';
 import 'package:ShEC_CSE/features/dashboard/screens/feedback_list_screen.dart';
 import 'package:ShEC_CSE/features/certificates/screens/certificates_screen.dart';
+import 'package:ShEC_CSE/features/dashboard/screens/admin_analytics_screen.dart';
 
 // ─── Custom Premium Interactive Tree Branch Painter ──────────────────────────
 
@@ -1083,15 +1084,27 @@ class _MainDrawerMenuState extends State<MainDrawerMenu> {
                                       profile.role == UserRole.superUser ||
                                       profile.designation == 'President' ||
                                       profile.designation == 'Vice President';
-
-                                  return _menuItem(
-                                    context,
-                                    controller,
-                                    icon: Icons.rate_review_outlined,
-                                    title: 'Feedback',
-                                    destination: isCommitteeOrAdmin
-                                        ? const FeedbackListScreen()
-                                        : const FeedbackScreen(),
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      _menuItem(
+                                        context,
+                                        controller,
+                                        icon: Icons.rate_review_outlined,
+                                        title: 'Feedback',
+                                        destination: isCommitteeOrAdmin
+                                            ? const FeedbackListScreen()
+                                            : const FeedbackScreen(),
+                                      ),
+                                      if (isCommitteeOrAdmin)
+                                        _menuItem(
+                                          context,
+                                          controller,
+                                          icon: Icons.analytics_outlined,
+                                          title: 'Admin Analytics',
+                                          destination: const AdminAnalyticsScreen(),
+                                        ),
+                                    ],
                                   );
                                 },
                               ),

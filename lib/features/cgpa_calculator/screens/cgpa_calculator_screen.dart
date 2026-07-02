@@ -7,6 +7,7 @@ import 'package:ShEC_CSE/features/results/models/result_state.dart';
 import 'package:ShEC_CSE/backend/services/result_service.dart';
 import 'package:ShEC_CSE/core/utils/subject_information.dart';
 import 'package:ShEC_CSE/features/results/screens/cgpa_prediction_chart.dart';
+import 'package:ShEC_CSE/features/cgpa_calculator/screens/cgpa_target_planner_screen.dart';
 
 // --- Data Models ---
 class CourseData {
@@ -405,6 +406,71 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen> {
     );
   }
 
+  Widget _buildTargetPlannerCard(BuildContext context, ColorScheme colors) {
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: Colors.indigo.withOpacity(0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.indigo.withOpacity(0.3), width: 1.5),
+      ),
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CgpaTargetPlannerScreen(
+              currentCgpa: overallCGPA,
+              totalCreditsEarned: overallCredits,
+              completedSemesters: List.from(semesters),
+            ),
+          ),
+        ),
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 18.0),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.indigo.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.flag_rounded, color: Colors.indigo, size: 28),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'CGPA Target Planner',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Set a goal • See required GPA • Simulate "what if" scenarios',
+                      style: TextStyle(
+                          color: colors.onSurface.withOpacity(0.6), fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(
+                    color: Colors.indigo, shape: BoxShape.circle),
+                child: const Icon(Icons.arrow_forward_rounded,
+                    size: 16, color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildScoreChip(BuildContext context, String text, MaterialColor color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -478,6 +544,10 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen> {
 
                       // CGPA Calculator Prediction Line Chart
                       CgpaPredictionChart(results: convertedResults),
+                      const SizedBox(height: 16),
+
+                      // Target Planner Card
+                      _buildTargetPlannerCard(context, colors),
                       const SizedBox(height: 24),
 
                       // 4. Semesters List Title

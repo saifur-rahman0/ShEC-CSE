@@ -163,6 +163,27 @@ class AlumniService {
     }
   }
 
+  static Future<void> requestMentorship(String alumniId, String message) async {
+    final isOnline = await ConnectivityService.hasInternet();
+    if (!isOnline) {
+      ConnectivityService.showNoInternetToast(message: 'Internet connection required to request mentorship.');
+      throw Exception('Network connection required');
+    }
+    
+    final profile = currentProfile.value;
+    final data = {
+      'alumni_id': alumniId,
+      'student_id': profile.id,
+      'message': message,
+      'status': 'pending',
+    };
+    
+    await _client.from('mentorship_requests').insert(data);
+    
+    // Simulate triggering FCM notification to alumni (Requires Supabase Edge Function)
+    debugPrint('Mentorship request sent to $alumniId with message: $message');
+  }
+
   static Future<String?> uploadImage(File file) async {
     final isOnline = await ConnectivityService.hasInternet();
     if (!isOnline) {

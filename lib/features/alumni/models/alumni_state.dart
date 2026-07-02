@@ -13,6 +13,8 @@ class AlumniItem {
   final String currentPosition;
   final String company;
   final List<String> areasOfExpertise;
+  final String linkedinUrl;
+  final bool isOpenToMentor;
   final bool isApproved;
   final bool isVisible;
   final String createdByName;
@@ -30,6 +32,8 @@ class AlumniItem {
     this.currentPosition = '',
     this.company = '',
     this.areasOfExpertise = const [],
+    this.linkedinUrl = '',
+    this.isOpenToMentor = false,
     this.isApproved = false,
     this.isVisible = true,
     this.createdByName = '',
@@ -57,6 +61,8 @@ class AlumniItem {
       currentPosition: json['current_position'] as String? ?? '',
       company: json['company'] as String? ?? '',
       areasOfExpertise: expertise,
+      linkedinUrl: json['linkedin_url'] as String? ?? '',
+      isOpenToMentor: json['is_open_to_mentor'] as bool? ?? false,
       isApproved: json['is_approved'] as bool? ?? false,
       isVisible: json['is_visible'] as bool? ?? true,
       createdByName: json['created_by_name'] as String? ?? '',
@@ -76,6 +82,8 @@ class AlumniItem {
       'current_position': currentPosition,
       'company': company,
       'areas_of_expertise': areasOfExpertise,
+      'linkedin_url': linkedinUrl,
+      'is_open_to_mentor': isOpenToMentor,
       'is_approved': isApproved,
       'is_visible': isVisible,
       'created_by_name': createdByName,

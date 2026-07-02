@@ -62,6 +62,15 @@ class CertificateService {
     String? overrideDesignation,
     String? overrideBatch,
     String? overrideSession,
+    // Signature Options
+    Uint8List? signature1Bytes,
+    Uint8List? signature2Bytes,
+    String signature1Name = 'Club President',
+    String signature1Subtitle = 'ShEC CPC',
+    String signature2Name = 'Head of Department',
+    String signature2Subtitle = 'Dept. of CSE, ShEC',
+    bool useStylizedSignature1 = false,
+    bool useStylizedSignature2 = false,
   }) async {
     assert(member != null || alumni != null,
         'Either member or alumni must be provided');
@@ -87,56 +96,20 @@ class CertificateService {
         }
       }
 
-      // 2. Check for existing lifetime serial number
-      String? existingSerial;
-      if (isAlumni) {
-        existingSerial = await getExistingAlumniSerial(alumniId);
-      } else {
-        existingSerial = await getExistingMemberSerial(memberId);
-      }
+      // 3. Fetch max serial index to determine the next one globally
+      final response = await _client
+          .from('certificates')
+          .select('serial_index')
+          .order('serial_index', ascending: false)
+          .limit(1)
+          .maybeSingle();
+      final int nextIndex =
+          (response != null ? (response['serial_index'] as int) : 0) + 1;
+      final int serialIndex = nextIndex;
 
-      String serialNumber;
-      int serialIndex;
-
-      if (existingSerial != null) {
-        // Reuse the lifetime serial number
-        serialNumber = existingSerial;
-        // Find the existing index for DB record consistency
-        final indexResult = await _client
-            .from('certificates')
-            .select('serial_index')
-            .eq('serial_number', existingSerial)
-            .order('serial_index', ascending: false)
-            .limit(1)
-            .maybeSingle();
-        serialIndex = (indexResult?['serial_index'] as int?) ?? 0;
-      } else {
-        // 3. Fetch max serial index to determine the next one globally
-        final response = await _client
-            .from('certificates')
-            .select('serial_index')
-            .order('serial_index', ascending: false)
-            .limit(1)
-            .maybeSingle();
-        final int nextIndex =
-            (response != null ? (response['serial_index'] as int) : 0) + 1;
-        serialIndex = nextIndex;
-
-        // 4. Build unique serial number
-        serialNumber =
-            'ShEC-CPC-$sessionStartYear-${nextIndex.toString().padLeft(4, '0')}';
-
-        // 5. Persist the serial to the member/alumni record (lifetime assignment)
-        if (isAlumni) {
-          await _client
-              .from('alumni')
-              .update({'serial_number': serialNumber}).eq('id', alumniId);
-        } else {
-          await _client
-              .from('profiles')
-              .update({'serial_number': serialNumber}).eq('id', memberId);
-        }
-      }
+      // 4. Build unique serial number
+      final String serialNumber =
+          'ShEC-CPC-$sessionStartYear-${nextIndex.toString().padLeft(4, '0')}';
 
       // 6. Generate the PDF bytes with modern design
       final Uint8List pdfBytes = await CertificatePdfGenerator.generate(
@@ -149,6 +122,14 @@ class CertificateService {
         certificateType: certificateType,
         notes: notes,
         isAlumni: isAlumni,
+        signature1Bytes: signature1Bytes,
+        signature2Bytes: signature2Bytes,
+        signature1Name: signature1Name,
+        signature1Subtitle: signature1Subtitle,
+        signature2Name: signature2Name,
+        signature2Subtitle: signature2Subtitle,
+        useStylizedSignature1: useStylizedSignature1,
+        useStylizedSignature2: useStylizedSignature2,
       );
 
       // 7. Write bytes to a temporary file

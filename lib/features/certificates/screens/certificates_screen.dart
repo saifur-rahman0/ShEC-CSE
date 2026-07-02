@@ -1,5 +1,7 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/backend/services/auth_service.dart';
@@ -8,6 +10,10 @@ import 'package:ShEC_CSE/features/certificates/models/certificate_model.dart';
 import 'package:ShEC_CSE/features/certificates/services/certificate_service.dart';
 import 'package:ShEC_CSE/features/alumni/models/alumni_state.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
+
+import '../../results/utils/results_pdf_generator.dart';
+import '../utils/certificate_pdf_generator.dart';
+import 'package:ShEC_CSE/features/certificates/screens/certificate_templates_screen.dart';
 
 class CertificatesScreen extends StatefulWidget {
   final ProfileData? preselectedMember;
@@ -49,6 +55,16 @@ class _CertificatesScreenState extends State<CertificatesScreen>
   String? _existingSerial;
   bool _checkingSerial = false;
 
+  // Signature Config
+  bool _useStylizedSignature1 = true;
+  bool _useStylizedSignature2 = true;
+  final _signature1NameController = TextEditingController(text: 'Club President');
+  final _signature1SubtitleController = TextEditingController(text: 'ShEC CPC');
+  final _signature2NameController = TextEditingController(text: 'Head of Department');
+  final _signature2SubtitleController = TextEditingController(text: 'Dept. of CSE, ShEC');
+  Uint8List? _signature1Bytes;
+  Uint8List? _signature2Bytes;
+
   bool get isIssuer {
     final profile = currentProfile.value;
     return profile.role == UserRole.superUser ||
@@ -59,7 +75,7 @@ class _CertificatesScreenState extends State<CertificatesScreen>
   @override
   void initState() {
     super.initState();
-    final tabCount = isIssuer ? 2 : 1;
+    final tabCount = isIssuer ? 3 : 1;
     _tabController = TabController(length: tabCount, vsync: this);
 
     _loadCertificates();
@@ -84,6 +100,10 @@ class _CertificatesScreenState extends State<CertificatesScreen>
     _batchController.dispose();
     _sessionController.dispose();
     _notesController.dispose();
+    _signature1NameController.dispose();
+    _signature1SubtitleController.dispose();
+    _signature2NameController.dispose();
+    _signature2SubtitleController.dispose();
     super.dispose();
   }
 
@@ -137,6 +157,56 @@ class _CertificatesScreenState extends State<CertificatesScreen>
     }
   }
 
+  Future<void> _previewCertificate() async {
+    if (_isAlumniMode && _selectedAlumni == null) return;
+    if (!_isAlumniMode && _selectedMember == null) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isGenerating = true);
+    try {
+      final bool isAlumni = _isAlumniMode;
+      final String memberName = isAlumni ? _selectedAlumni!.name : _selectedMember!.name;
+      final String designation = _designationController.text.trim();
+      final String batch = _batchController.text.trim();
+      final String session = _sessionController.text.trim();
+      
+      // Dummy serial for preview
+      final String serialNumber = 'PREVIEW-0000';
+
+      final Uint8List pdfBytes = await CertificatePdfGenerator.generate(
+        memberName: memberName,
+        memberDesignation: designation.isEmpty ? (isAlumni ? _selectedAlumni!.currentPosition : _selectedMember!.designation) : designation,
+        memberSession: session.isEmpty ? (isAlumni ? _selectedAlumni!.session : _selectedMember!.session) : session,
+        memberBatch: batch.isEmpty ? (isAlumni ? _selectedAlumni!.batch : _selectedMember!.batch) : batch,
+        serialNumber: serialNumber,
+        issuedDate: _issuedDate,
+        certificateType: _selectedCertType,
+        notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+        isAlumni: isAlumni,
+        signature1Bytes: _signature1Bytes,
+        signature2Bytes: _signature2Bytes,
+        signature1Name: _signature1NameController.text.trim(),
+        signature1Subtitle: _signature1SubtitleController.text.trim(),
+        signature2Name: _signature2NameController.text.trim(),
+        signature2Subtitle: _signature2SubtitleController.text.trim(),
+        useStylizedSignature1: _useStylizedSignature1,
+        useStylizedSignature2: _useStylizedSignature2,
+      );
+
+      if (mounted) {
+        await ResultsPdfGenerator.savePdfFile(
+          context: context,
+          pdfBytes: pdfBytes,
+          filename: 'preview_certificate.pdf',
+        );
+      }
+    } catch (e) {
+      if (mounted) SnackBarUtils.showError(context, 'Preview failed: $e');
+    } finally {
+      if (mounted) setState(() => _isGenerating = false);
+    }
+  }
+
   Future<void> _generateAndIssueCertificate() async {
     if (_isAlumniMode && _selectedAlumni == null) return;
     if (!_isAlumniMode && _selectedMember == null) return;
@@ -159,6 +229,14 @@ class _CertificatesScreenState extends State<CertificatesScreen>
         overrideDesignation: _isAlumniMode ? _designationController.text.trim() : null,
         overrideBatch: _isAlumniMode ? _batchController.text.trim() : null,
         overrideSession: _isAlumniMode ? _sessionController.text.trim() : null,
+        signature1Bytes: _signature1Bytes,
+        signature2Bytes: _signature2Bytes,
+        signature1Name: _signature1NameController.text.trim(),
+        signature1Subtitle: _signature1SubtitleController.text.trim(),
+        signature2Name: _signature2NameController.text.trim(),
+        signature2Subtitle: _signature2SubtitleController.text.trim(),
+        useStylizedSignature1: _useStylizedSignature1,
+        useStylizedSignature2: _useStylizedSignature2,
       );
 
       if (mounted) {
@@ -243,6 +321,23 @@ class _CertificatesScreenState extends State<CertificatesScreen>
     }
   }
 
+  Future<void> _pickSignature(bool isSig1) async {
+    final picker = ImagePicker();
+    final pickedFile = await picker.pickImage(source: ImageSource.gallery);
+    if (pickedFile != null) {
+      final bytes = await pickedFile.readAsBytes();
+      setState(() {
+        if (isSig1) {
+          _signature1Bytes = bytes;
+          _useStylizedSignature1 = false;
+        } else {
+          _signature2Bytes = bytes;
+          _useStylizedSignature2 = false;
+        }
+      });
+    }
+  }
+
   // ─────────────────────────────────────────────────────────────────────────
   // Build
   // ─────────────────────────────────────────────────────────────────────────
@@ -261,8 +356,9 @@ class _CertificatesScreenState extends State<CertificatesScreen>
               ? TabBar(
                   controller: _tabController,
                   tabs: const [
-                    Tab(text: 'All Certificates', icon: Icon(Icons.verified_user_outlined)),
-                    Tab(text: 'Issue Certificate', icon: Icon(Icons.add_moderator_outlined)),
+                    Tab(text: 'Issued', icon: Icon(Icons.verified_user_outlined)),
+                    Tab(text: 'Manual Issue', icon: Icon(Icons.add_moderator_outlined)),
+                    Tab(text: 'Templates & Batch', icon: Icon(Icons.auto_awesome_motion)),
                   ],
                 )
               : null,
@@ -273,6 +369,7 @@ class _CertificatesScreenState extends State<CertificatesScreen>
                 children: [
                   _buildCertificatesTab(colors),
                   _buildIssueTab(colors),
+                  const CertificateTemplatesScreen(),
                 ],
               )
             : _buildCertificatesTab(colors),
@@ -866,8 +963,48 @@ class _CertificatesScreenState extends State<CertificatesScreen>
                           ),
                         ),
                         const SizedBox(height: 28),
+                        
+                        // Signature Options Title
+                        _buildLabel('Signatures & Authority', colors),
+                        const SizedBox(height: 12),
+                        
+                        // Signature 1
+                        _buildSignatureConfig(
+                          title: 'Left Signature',
+                          nameController: _signature1NameController,
+                          subtitleController: _signature1SubtitleController,
+                          useStylized: _useStylizedSignature1,
+                          imageBytes: _signature1Bytes,
+                          onStylizedChanged: (v) => setState(() => _useStylizedSignature1 = v),
+                          onPickImage: () => _pickSignature(true),
+                          onClearImage: () => setState(() {
+                            _signature1Bytes = null;
+                            _useStylizedSignature1 = true;
+                          }),
+                          colors: colors,
+                        ),
+                        
+                        const SizedBox(height: 16),
+                        
+                        // Signature 2
+                        _buildSignatureConfig(
+                          title: 'Right Signature',
+                          nameController: _signature2NameController,
+                          subtitleController: _signature2SubtitleController,
+                          useStylized: _useStylizedSignature2,
+                          imageBytes: _signature2Bytes,
+                          onStylizedChanged: (v) => setState(() => _useStylizedSignature2 = v),
+                          onPickImage: () => _pickSignature(false),
+                          onClearImage: () => setState(() {
+                            _signature2Bytes = null;
+                            _useStylizedSignature2 = true;
+                          }),
+                          colors: colors,
+                        ),
 
-                        // Submit button
+                        const SizedBox(height: 28),
+
+                        // Submit buttons
                         _isGenerating
                             ? const Center(
                                 child: Column(
@@ -878,27 +1015,51 @@ class _CertificatesScreenState extends State<CertificatesScreen>
                                   ],
                                 ),
                               )
-                            : SizedBox(
-                                width: double.infinity,
-                                height: 50,
-                                child: ElevatedButton.icon(
-                                  onPressed: _generateAndIssueCertificate,
-                                  icon: const Icon(Icons.verified,
-                                      color: Colors.white),
-                                  label: const Text(
-                                    'Generate & Issue Certificate',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15),
-                                  ),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: colors.primary,
-                                    foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                            : Row(
+                                children: [
+                                  Expanded(
+                                    child: SizedBox(
+                                      height: 50,
+                                      child: OutlinedButton.icon(
+                                        onPressed: _previewCertificate,
+                                        icon: Icon(Icons.preview_outlined, color: colors.primary),
+                                        label: const Text(
+                                          'Preview',
+                                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                        ),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: colors.primary,
+                                          side: BorderSide(color: colors.primary, width: 2),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    flex: 2,
+                                    child: SizedBox(
+                                      height: 50,
+                                      child: ElevatedButton.icon(
+                                        onPressed: _generateAndIssueCertificate,
+                                        icon: const Icon(Icons.verified, color: Colors.white),
+                                        label: const Text(
+                                          'Generate & Issue',
+                                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                        ),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: colors.primary,
+                                          foregroundColor: Colors.white,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                       ],
                     ],
@@ -907,6 +1068,108 @@ class _CertificatesScreenState extends State<CertificatesScreen>
               ),
             ),
           );
+  }
+
+  Widget _buildSignatureConfig({
+    required String title,
+    required TextEditingController nameController,
+    required TextEditingController subtitleController,
+    required bool useStylized,
+    required Uint8List? imageBytes,
+    required ValueChanged<bool> onStylizedChanged,
+    required VoidCallback onPickImage,
+    required VoidCallback onClearImage,
+    required ColorScheme colors,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest.withOpacity(0.5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.outline.withOpacity(0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: colors.primary)),
+          const SizedBox(height: 8),
+          
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Signatory Name',
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextFormField(
+                  controller: subtitleController,
+                  decoration: const InputDecoration(
+                    labelText: 'Signatory Title',
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          
+          Row(
+            children: [
+              Switch(
+                value: useStylized,
+                onChanged: (v) {
+                  onStylizedChanged(v);
+                  if (v) onClearImage();
+                },
+                activeColor: colors.primary,
+              ),
+              const Text('Use Stylized Font', style: TextStyle(fontSize: 13)),
+              const Spacer(),
+              if (!useStylized)
+                ElevatedButton.icon(
+                  onPressed: onPickImage,
+                  icon: const Icon(Icons.image, size: 16),
+                  label: Text(imageBytes != null ? 'Change Image' : 'Pick Image'),
+                  style: ElevatedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+            ],
+          ),
+          
+          if (imageBytes != null && !useStylized)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Stack(
+                alignment: Alignment.topRight,
+                children: [
+                  Container(
+                    height: 60,
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: colors.outline.withOpacity(0.2)),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Image.memory(imageBytes, fit: BoxFit.contain),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.cancel, color: Colors.red, size: 20),
+                    onPressed: onClearImage,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _buildLabel(String text, ColorScheme colors) {

@@ -52,6 +52,7 @@ class _AlumniScreenState extends State<AlumniScreen> {
     final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
     final positionCtrl = TextEditingController(text: existing?.currentPosition ?? '');
     final companyCtrl = TextEditingController(text: existing?.company ?? '');
+    final linkedinCtrl = TextEditingController(text: existing?.linkedinUrl ?? '');
     final expertiseCtrl = TextEditingController();
 
     String? selectedBatch = existing?.batch.isNotEmpty == true ? existing?.batch : null;
@@ -60,6 +61,7 @@ class _AlumniScreenState extends State<AlumniScreen> {
 
     List<String> expertiseList = List.from(existing?.areasOfExpertise ?? []);
     bool isVisible = existing?.isVisible ?? true;
+    bool isOpenToMentor = existing?.isOpenToMentor ?? false;
     File? selectedImage;
     String? currentImageUrl = existing?.imagePath;
 
@@ -164,6 +166,8 @@ class _AlumniScreenState extends State<AlumniScreen> {
                   _f(emailCtrl, 'Email', keyboardType: TextInputType.emailAddress),
                   const SizedBox(height: 12),
                   _f(phoneCtrl, 'Phone', keyboardType: TextInputType.phone),
+                  const SizedBox(height: 12),
+                  _f(linkedinCtrl, 'LinkedIn Profile URL'),
                   const SizedBox(height: 16),
                   
                   const Text('Areas of Expertise', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -195,6 +199,12 @@ class _AlumniScreenState extends State<AlumniScreen> {
                     ),
                   ]),
                   SwitchListTile(
+                    title: const Text('Open to Mentoring'),
+                    value: isOpenToMentor,
+                    onChanged: (val) => setModalState(() => isOpenToMentor = val),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  SwitchListTile(
                     title: const Text('Visible to Members'),
                     value: isVisible,
                     onChanged: (val) => setModalState(() => isVisible = val),
@@ -223,6 +233,8 @@ class _AlumniScreenState extends State<AlumniScreen> {
                           currentPosition: positionCtrl.text.trim(),
                           company: companyCtrl.text.trim(),
                           areasOfExpertise: expertiseList,
+                          linkedinUrl: linkedinCtrl.text.trim(),
+                          isOpenToMentor: isOpenToMentor,
                           isVisible: isVisible,
                           createdByName: existing?.createdByName ?? currentProfile.value.name,
                         );

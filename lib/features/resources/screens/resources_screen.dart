@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 import 'package:ShEC_CSE/features/permissions/models/committee_permission.dart';
@@ -326,10 +327,40 @@ class PdfsScreen extends StatefulWidget {
 }
 
 class _PdfsScreenState extends State<PdfsScreen> {
+  String _selectedFilter = 'all';
+  final Set<String> _bookmarkedIds = {};
+
+  static const _filters = [
+    ('all', 'All', Icons.apps_rounded),
+    ('notes', 'Notes', Icons.notes_rounded),
+    ('past_paper', 'Past Papers', Icons.quiz_rounded),
+    ('pdf', 'PDFs', Icons.picture_as_pdf_rounded),
+    ('link', 'Links', Icons.link_rounded),
+  ];
+
   @override
   void initState() {
     super.initState();
     context.read<ResourceBloc>().add(const FetchResourcesRequested());
+    _loadBookmarks();
+  }
+
+  Future<void> _loadBookmarks() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList('resource_bookmarks') ?? [];
+    if (mounted) setState(() => _bookmarkedIds.addAll(saved));
+  }
+
+  Future<void> _toggleBookmark(String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      if (_bookmarkedIds.contains(id)) {
+        _bookmarkedIds.remove(id);
+      } else {
+        _bookmarkedIds.add(id);
+      }
+    });
+    await prefs.setStringList('resource_bookmarks', _bookmarkedIds.toList());
   }
 
   void _showForm(BuildContext context, {ResourceItem? existingItem}) {
@@ -501,7 +532,12 @@ class _PdfsScreenState extends State<PdfsScreen> {
               }
             }
 
-            final sessionItems = items.where((i) => i.session == widget.session && i.semester == widget.semester).toList();
+            final sessionItems = items
+                .where((i) =>
+                    i.session == widget.session &&
+                    i.semester == widget.semester &&
+                    (_selectedFilter == 'all' || i.resourceType == _selectedFilter))
+                .toList();
 
             return RefreshIndicator(
               onRefresh: () async {
@@ -534,7 +570,44 @@ class _PdfsScreenState extends State<PdfsScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
+
+                  // ── Type Filter Chips ──
+                  SizedBox(
+                    height: 38,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: _filters.map((f) {
+                        final (key, label, icon) = f;
+                        final isSelected = _selectedFilter == key;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: FilterChip(
+                            avatar: Icon(icon,
+                                size: 14,
+                                color: isSelected ? Colors.white : widget.color),
+                            label: Text(label,
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : colors.onSurface)),
+                            selected: isSelected,
+                            onSelected: (_) =>
+                                setState(() => _selectedFilter = key),
+                            selectedColor: widget.color,
+                            backgroundColor:
+                                widget.color.withValues(alpha: 0.08),
+                            side: BorderSide(
+                                color: widget.color.withValues(alpha: 0.3)),
+                            showCheckmark: false,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
                   if (sessionItems.isEmpty)
                     Center(
                       child: Padding(
@@ -570,6 +643,26 @@ class _PdfsScreenState extends State<PdfsScreen> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          // Bookmark toggle
+                          IconButton(
+                            icon: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 250),
+                              child: Icon(
+                                _bookmarkedIds.contains(res.id)
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                                key: ValueKey(_bookmarkedIds.contains(res.id)),
+                                color: _bookmarkedIds.contains(res.id)
+                                    ? Colors.red
+                                    : colors.onSurfaceVariant,
+                                size: 20,
+                              ),
+                            ),
+                            onPressed: () => _toggleBookmark(res.id),
+                            tooltip: _bookmarkedIds.contains(res.id)
+                                ? 'Remove Bookmark'
+                                : 'Bookmark',
+                          ),
                           IconButton(
                             icon: Icon(Icons.open_in_new_rounded, color: widget.color),
                             onPressed: () {

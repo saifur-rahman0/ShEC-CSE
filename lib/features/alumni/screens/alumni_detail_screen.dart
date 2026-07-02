@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../models/alumni_state.dart';
+import 'package:ShEC_CSE/features/alumni/models/alumni_state.dart';
+import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
+import 'package:ShEC_CSE/backend/services/alumni_service.dart';
 
 class AlumniDetailScreen extends StatelessWidget {
   final AlumniItem alumni;
@@ -14,23 +16,97 @@ class AlumniDetailScreen extends StatelessWidget {
     }
   }
 
+  void _showMentorshipDialog(BuildContext context, ColorScheme colors) {
+    final TextEditingController messageController = TextEditingController();
+    bool isSubmitting = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) {
+          return AlertDialog(
+            backgroundColor: colors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Text('Request Mentorship', style: TextStyle(color: colors.primary, fontWeight: FontWeight.bold)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Send a message to ${alumni.name} requesting mentorship or guidance.'),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: messageController,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    hintText: 'E.g., Hi, I am currently studying... and would love some career advice on...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              isSubmitting
+                  ? const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: CircularProgressIndicator())
+                  : ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colors.primary,
+                        foregroundColor: colors.onPrimary,
+                      ),
+                      onPressed: () async {
+                        if (messageController.text.trim().isEmpty) return;
+                        setState(() => isSubmitting = true);
+                        try {
+                          await AlumniService.requestMentorship(alumni.id, messageController.text.trim());
+                          if (ctx.mounted) {
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Mentorship request sent!')));
+                          }
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('Error: $e')));
+                            setState(() => isSubmitting = false);
+                          }
+                        }
+                      },
+                      child: const Text('Send Request'),
+                    ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      backgroundColor: colors.surface,
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 300,
-            pinned: true,
-            automaticallyImplyLeading: false,
-            backgroundColor: colors.primary,
-            flexibleSpace: FlexibleSpaceBar(
-              background: Stack(
-                fit: StackFit.expand,
-                children: [
+    return AmbientTimeBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        floatingActionButton: alumni.isOpenToMentor
+            ? FloatingActionButton.extended(
+                onPressed: () => _showMentorshipDialog(context, colors),
+                icon: const Icon(Icons.handshake_rounded),
+                label: const Text('Request Mentorship'),
+                backgroundColor: colors.primaryContainer,
+                foregroundColor: colors.onPrimaryContainer,
+              )
+            : null,
+        body: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              expandedHeight: 300,
+              pinned: true,
+              automaticallyImplyLeading: false,
+              backgroundColor: colors.primary,
+              flexibleSpace: FlexibleSpaceBar(
+                background: Stack(
+                  fit: StackFit.expand,
+                  children: [
                   // 1. Full Image Background
                   alumni.imagePath.isNotEmpty
                       ? Image.network(
@@ -170,6 +246,15 @@ class AlumniDetailScreen extends StatelessWidget {
                         alumni.phone,
                         () => _launch('tel:${alumni.phone}'),
                       ),
+                    if (alumni.linkedinUrl.isNotEmpty)
+                      _contactCard(
+                        context,
+                        colors,
+                        Icons.work_outline,
+                        'LinkedIn',
+                        alumni.linkedinUrl,
+                        () => _launch(alumni.linkedinUrl),
+                      ),
                   ],
                 ),
               ),
@@ -177,6 +262,7 @@ class AlumniDetailScreen extends StatelessWidget {
           ),
         ],
       ),
+      )
     );
   }
 

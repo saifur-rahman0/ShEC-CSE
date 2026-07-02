@@ -7,6 +7,7 @@ import 'package:ShEC_CSE/core/services/tour_service.dart';
 import 'package:ShEC_CSE/features/results/utils/results_pdf_generator.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/guided_tour_overlay.dart';
 import 'package:ShEC_CSE/features/cgpa_calculator/screens/cgpa_calculator_screen.dart';
+import 'package:ShEC_CSE/features/cgpa_calculator/screens/cgpa_target_planner_screen.dart';
 import '../../profile/models/profile_state.dart';
 import '../models/result_state.dart';
 import '../../../backend/services/result_service.dart';
@@ -333,6 +334,10 @@ class _ResultsScreenState extends State<ResultsScreen> with SingleTickerProvider
 
         // CGPA Calculator Redirection Banner
         _buildCgpaCalculatorBanner(context, results),
+        const SizedBox(height: 12),
+
+        // CGPA Target Planner Banner
+        _buildCgpaTargetPlannerBanner(context, results),
         const SizedBox(height: 20),
 
         // 2. Header
@@ -863,6 +868,103 @@ class _ResultsScreenState extends State<ResultsScreen> with SingleTickerProvider
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: colors.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCgpaTargetPlannerBanner(BuildContext context, List<ExamResult> results) {
+    // Build SemesterData list from results for the planner
+    final sortedResults = List<ExamResult>.from(results.where((r) => !r.isImprovement))
+      ..sort((a, b) {
+        final sA = a.semester ?? _parseSemesterNumber(a.examName);
+        final sB = b.semester ?? _parseSemesterNumber(b.examName);
+        return sA.compareTo(sB);
+      });
+
+    double totalCredits = 0;
+    double totalPoints = 0;
+    for (final r in results) {
+      for (final s in r.subjects) {
+        totalCredits += s.credits;
+        totalPoints += s.credits * (double.tryParse(s.point) ?? 0);
+      }
+    }
+    final currentCgpa = totalCredits > 0 ? totalPoints / totalCredits : 0.0;
+
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: Colors.indigo.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.indigo.withValues(alpha: 0.25), width: 1.5),
+      ),
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CgpaTargetPlannerScreen(
+                currentCgpa: currentCgpa,
+                totalCreditsEarned: totalCredits,
+                completedSemesters: sortedResults.map((r) {
+                  return SemesterData(
+                    name: r.examName,
+                    courses: r.subjects.map((s) => CourseData(
+                      name: s.name.isEmpty ? s.code : '${s.code}: ${s.name}',
+                      credit: s.credits,
+                      grade: double.tryParse(s.point) ?? 0.0,
+                    )).toList(),
+                  );
+                }).toList(),
+              ),
+            ),
+          );
+        },
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.indigo.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.flag_rounded, color: Colors.indigo, size: 28),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'CGPA Target Planner',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Set targets, simulate grades, and see improvement ROI',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(
+                  color: Colors.indigo,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.white),
