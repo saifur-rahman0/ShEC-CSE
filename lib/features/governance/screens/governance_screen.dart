@@ -7,6 +7,166 @@ import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
 
+// ─── Custom Premium Animated Result Chart ──────────────────────────────────────
+class VoteResultChart extends StatelessWidget {
+  final Map<String, int> data; // Choice -> Vote Count
+
+  const VoteResultChart({super.key, required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    final totalVotes = data.values.fold<int>(0, (sum, val) => sum + val);
+    final sortedData = data.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: sortedData.map((entry) {
+        final pct = totalVotes > 0 ? entry.value / totalVotes : 0.0;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text(
+                    '${entry.value} ${entry.value == 1 ? "vote" : "votes"} (${(pct * 100).toStringAsFixed(1)}%)',
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0.0, end: pct),
+                duration: const Duration(milliseconds: 800),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, child) {
+                  return Container(
+                    height: 10,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.3),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: value,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Theme.of(context).colorScheme.primary,
+                              Theme.of(context).colorScheme.secondary,
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
+// ─── Timeline Stepper Widget for Election Configuration ──────────────────────────
+class ElectionTimelineStepper extends StatelessWidget {
+  final Election election;
+
+  const ElectionTimelineStepper({super.key, required this.election});
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final fmt = DateFormat('MMM dd, hh:mm a');
+
+    Widget step(String title, DateTime? start, DateTime? end, bool isActive, bool isDone) {
+      final color = isActive 
+          ? Theme.of(context).colorScheme.primary 
+          : (isDone ? Colors.green : Colors.grey);
+      final icon = isDone ? Icons.check_circle : (isActive ? Icons.play_circle : Icons.radio_button_unchecked);
+
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(
+            children: [
+              Icon(icon, color: color, size: 18),
+              Container(width: 2, height: 24, color: isDone ? Colors.green : Colors.grey.shade300),
+            ],
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title, 
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold, 
+                    fontSize: 12,
+                    color: isActive ? Theme.of(context).colorScheme.primary : Colors.black87,
+                  ),
+                ),
+                if (start != null && end != null)
+                  Text('${fmt.format(start)} - ${fmt.format(end)}', style: const TextStyle(fontSize: 10, color: Colors.grey))
+                else if (start != null)
+                  Text('Starts: ${fmt.format(start)}', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                const SizedBox(height: 6),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    final isUpcoming = election.nominationStart != null && now.isBefore(election.nominationStart!);
+    final isNom = election.nominationStart != null && election.nominationEnd != null &&
+        now.isAfter(election.nominationStart!) && now.isBefore(election.nominationEnd!);
+    final isReview = election.nominationEnd != null && election.votingStart != null &&
+        now.isAfter(election.nominationEnd!) && now.isBefore(election.votingStart!);
+    final isVote = election.votingStart != null && election.votingEnd != null &&
+        now.isAfter(election.votingStart!) && now.isBefore(election.votingEnd!);
+    final isComp = election.votingEnd != null && now.isAfter(election.votingEnd!);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Election Timeline Tracker', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        const SizedBox(height: 12),
+        step('1. Nominations Period', election.nominationStart, election.nominationEnd, isNom, isReview || isVote || isComp),
+        step('2. Candidate Review & Approval', election.nominationEnd, election.votingStart, isReview, isVote || isComp),
+        step('3. Voting Period', election.votingStart, election.votingEnd, isVote, isComp),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(isComp ? Icons.check_circle : Icons.radio_button_unchecked, color: isComp ? Colors.green : Colors.grey, size: 18),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '4. Results Announced', 
+                style: TextStyle(
+                  fontWeight: FontWeight.bold, 
+                  fontSize: 12,
+                  color: isComp ? Colors.green : Colors.black87,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Main Governance Screen ───────────────────────────────────────────────────
 class GovernanceScreen extends StatefulWidget {
   const GovernanceScreen({super.key});
 
@@ -20,7 +180,6 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
   List<Election> _elections = [];
   bool _isLoading = true;
 
-  // Track user's votes locally for immediate UI updates
   final Set<String> _votedPollIds = {};
   final Set<String> _votedElectionIds = {};
 
@@ -39,7 +198,6 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
       final polls = await GovernanceService.fetchActivePolls();
       final elections = await GovernanceService.fetchElections();
       
-      // Fetch user's existing votes
       _votedPollIds.clear();
       _votedElectionIds.clear();
       for (var poll in polls) {
@@ -88,7 +246,6 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     
-    // Dynamic list of options
     final List<TextEditingController> optionCtrls = [
       TextEditingController(text: 'Yes'),
       TextEditingController(text: 'No'),
@@ -253,7 +410,7 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
     DateTime? votingStart = DateTime.now().add(const Duration(days: 3));
     DateTime? votingEnd = DateTime.now().add(const Duration(days: 7));
 
-          showDialog(
+    showDialog(
       context: context, 
       builder: (ctx) => StatefulBuilder(
         builder: (context, setModalState) {
@@ -510,6 +667,12 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
           statusColor = Colors.grey;
         }
 
+        // Map poll options to data map for visual graph
+        final Map<String, int> chartData = {};
+        for (var opt in poll.options) {
+          chartData[opt.textValue] = opt.voteCount;
+        }
+
         return Card(
           margin: const EdgeInsets.only(bottom: 16),
           child: Padding(
@@ -585,18 +748,10 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                 if (hasVoted || isClosed || isAdmin) ...[
                   const SizedBox(height: 16),
                   const Divider(),
-                  const Text('Results:', style: TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
-                  ...poll.options.map((opt) => Padding(
-                    padding: const EdgeInsets.only(bottom: 4.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(opt.textValue),
-                        Text('${opt.voteCount} votes', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                  )),
+                  const Text('Voting Results Graph:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 12),
+                  VoteResultChart(data: chartData),
                 ],
 
                 // Admin voter visibility Controls
@@ -673,6 +828,12 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
         final approvedCandidates = el.candidates.where((c) => c.isApproved).toList();
         final pendingCandidates = el.candidates.where((c) => !c.isApproved).toList();
 
+        // Map candidates to data map for visual graph
+        final Map<String, int> chartData = {};
+        for (var c in approvedCandidates) {
+          chartData[c.name ?? 'Unknown Candidate'] = c.voteCount;
+        }
+
         return Card(
           margin: const EdgeInsets.only(bottom: 16),
           child: Padding(
@@ -699,6 +860,19 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                 Text('Position: ${el.position}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 16),
                 
+                // Timeline Configuration Stepper
+                ExpansionTile(
+                  title: const Text('View Timeline Configuration', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  leading: const Icon(Icons.date_range_outlined, size: 18),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                      child: ElectionTimelineStepper(election: el),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+
                 if (isUpcoming)
                   Text('Nominations start on ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationStart!)}')
                 else if (isNominating) ...[
@@ -762,16 +936,21 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                                 },
                                 child: const Text('Vote'),
                               ),
-                            if (isCompleted || isAdmin)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 8.0),
-                                child: Text('${c.voteCount} Votes', style: const TextStyle(fontWeight: FontWeight.bold)),
-                              ),
                           ],
                         ),
                       ),
                     );
                   }),
+                  
+                  // Visual Graph of candidate results
+                  if (isCompleted || hasVoted || isAdmin) ...[
+                    const SizedBox(height: 16),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    const Text('Election Results Graph:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    const SizedBox(height: 12),
+                    VoteResultChart(data: chartData),
+                  ],
                 ],
 
                 // Admin actions panel inside the card
