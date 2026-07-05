@@ -14,6 +14,7 @@ import 'package:ShEC_CSE/backend/services/notification_service.dart';
 import 'package:ShEC_CSE/features/jobs/screens/jobs_screen.dart';
 import 'package:ShEC_CSE/features/club/screens/club_screen.dart';
 import 'package:ShEC_CSE/features/gallery/screens/gallery_screen.dart';
+import 'package:ShEC_CSE/features/governance/screens/governance_screen.dart';
 import 'package:ShEC_CSE/features/profile/presentation/screens/profile_screen.dart';
 import 'package:ShEC_CSE/features/cgpa_calculator/screens/cgpa_calculator_screen.dart';
 import 'package:ShEC_CSE/features/resources/screens/resources_screen.dart';
@@ -936,6 +937,13 @@ class _MainDrawerMenuState extends State<MainDrawerMenu> {
                                 icon: Icons.group_outlined,
                                 title: 'Club Members',
                                 destination: const ClubMembersScreen(),
+                              ),
+                              _menuItem(
+                                context,
+                                controller,
+                                icon: Icons.how_to_vote_outlined,
+                                title: 'Governance & Polls',
+                                destination: const GovernanceScreen(),
                               ),
                               _menuItem(
                                 context,

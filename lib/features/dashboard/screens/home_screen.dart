@@ -3,6 +3,8 @@ import 'package:ShEC_CSE/features/dashboard/models/quick_access_state.dart';
 import 'package:ShEC_CSE/features/cgpa_calculator/screens/cgpa_calculator_screen.dart';
 import 'package:ShEC_CSE/features/resources/screens/resources_screen.dart';
 import 'package:ShEC_CSE/features/department/presentation/screens/department_screen.dart';
+import 'package:ShEC_CSE/features/jobs/screens/jobs_screen.dart';
+import 'package:ShEC_CSE/features/governance/screens/governance_screen.dart';
 import 'package:ShEC_CSE/features/club/screens/club_screen.dart';
 import 'package:ShEC_CSE/features/gallery/models/gallery_state.dart';
 import 'package:ShEC_CSE/backend/services/gallery_service.dart';
@@ -89,6 +91,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 'res_main': Navigator.push(context, MaterialPageRoute(builder: (_) => const YearsScreen())); break;
       case 'dept_info': Navigator.push(context, MaterialPageRoute(builder: (_) => const DepartmentScreen())); break;
       case 'prog_club': Navigator.push(context, MaterialPageRoute(builder: (_) => const ClubScreen())); break;
+      case 'governance': Navigator.push(context, MaterialPageRoute(builder: (_) => const GovernanceScreen())); break;
       case 'res_3_1_20':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const PdfsScreen(title: 'Session 20-21 Resources', color: Colors.teal, session: '20-21', semester: '1st Semester',)));
         break;

@@ -29,6 +29,7 @@ final List<ShortcutItem> availableShortcuts = [
 
   const ShortcutItem(id: 'dept_info', title: 'Department Info', icon: Icons.school, color: Colors.brown),
   const ShortcutItem(id: 'prog_club', title: 'Programming Club', icon: Icons.code, color: Colors.deepOrange),
+  const ShortcutItem(id: 'governance', title: 'Governance & Polls', icon: Icons.how_to_vote, color: Colors.indigo),
 ];
 
 // The Active List (The user's currently selected shortcuts)
