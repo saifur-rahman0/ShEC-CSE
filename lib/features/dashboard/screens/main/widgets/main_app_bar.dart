@@ -3,6 +3,8 @@ import 'package:ShEC_CSE/backend/services/update_service.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/animated_profile_icon.dart';
 
+import 'package:flutter/services.dart';
+
 class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
   final int currentIndex;
   final VoidCallback onMenuPressed;
@@ -25,9 +27,18 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isBackgroundDark = Theme.of(context).brightness == Brightness.dark;
+    
     return AppBar(
       elevation: 0,
       backgroundColor: Colors.transparent,
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isBackgroundDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isBackgroundDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: isBackgroundDark ? Brightness.light : Brightness.dark,
+      ),
       leading: ListenableBuilder(
         listenable: UpdateService.instance,
         builder: (context, _) {

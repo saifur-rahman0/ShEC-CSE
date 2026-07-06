@@ -963,50 +963,49 @@ class _MainDrawerMenuState extends State<MainDrawerMenu> {
                           ),
 
                           // ── Group 3: Finance & Management ──────────────────────────
-                          DrawerAccordionGroup(
-                            title: 'Finance & Admin',
-                            icon: Icons.account_balance_wallet_outlined,
-                            isExpanded: _expandedGroupTitle == 'Finance & Admin',
-                            onToggle: (expanded) {
-                              setState(() {
-                                _expandedGroupTitle = expanded ? 'Finance & Admin' : null;
-                              });
-                            },
-                            children: [
-                              _menuItem(
-                                context,
-                                controller,
+                          ValueListenableBuilder<ProfileData>(
+                            valueListenable: currentProfile,
+                            builder: (context, profile, _) {
+                              final isCommitteeOrAdmin = profile.role == UserRole.committeeMember ||
+                                  profile.role == UserRole.superUser ||
+                                  profile.designation == 'President' ||
+                                  profile.designation == 'Vice President';
+
+                              return DrawerAccordionGroup(
+                                title: 'Finance & Admin',
                                 icon: Icons.account_balance_wallet_outlined,
-                                title: 'Club Accounts',
-                                destination: const AccountingDashboardScreen(),
-                              ),
-                              _menuItem(
-                                context,
-                                controller,
-                                icon: Icons.military_tech_outlined,
-                                title: 'Certificates',
-                                destination: const CertificatesScreen(),
-                              ),
-                              ValueListenableBuilder<ProfileData>(
-                                valueListenable: currentProfile,
-                                builder: (context, profile, _) {
-                                  final isCommitteeOrAdmin = profile.role == UserRole.committeeMember ||
-                                      profile.role == UserRole.superUser ||
-                                      profile.designation == 'President' ||
-                                      profile.designation == 'Vice President';
-
-                                  if (!isCommitteeOrAdmin) return const SizedBox.shrink();
-
-                                  return _menuItem(
+                                isExpanded: _expandedGroupTitle == 'Finance & Admin',
+                                onToggle: (expanded) {
+                                  setState(() {
+                                    _expandedGroupTitle = expanded ? 'Finance & Admin' : null;
+                                  });
+                                },
+                                children: [
+                                  _menuItem(
                                     context,
                                     controller,
-                                    icon: Icons.shield_outlined,
-                                    title: 'Permissions',
-                                    destination: const CommitteePermissionsScreen(),
-                                  );
-                                },
-                              ),
-                            ],
+                                    icon: Icons.account_balance_wallet_outlined,
+                                    title: 'Club Accounts',
+                                    destination: const AccountingDashboardScreen(),
+                                  ),
+                                  _menuItem(
+                                    context,
+                                    controller,
+                                    icon: Icons.military_tech_outlined,
+                                    title: 'Certificates',
+                                    destination: const CertificatesScreen(),
+                                  ),
+                                  if (isCommitteeOrAdmin)
+                                    _menuItem(
+                                      context,
+                                      controller,
+                                      icon: Icons.shield_outlined,
+                                      title: 'Permissions',
+                                      destination: const CommitteePermissionsScreen(),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
 
                           // ── Group 4: Info & System ──────────────────────────────────
@@ -1068,55 +1067,51 @@ class _MainDrawerMenuState extends State<MainDrawerMenu> {
                           ),
 
                           // ── Group 5: Aesthetics & Support ───────────────────────────
-                          DrawerAccordionGroup(
-                            title: 'Support & Aesthetics',
-                            icon: Icons.settings_outlined,
-                            isExpanded: _expandedGroupTitle == 'Support & Aesthetics',
-                            onToggle: (expanded) {
-                              setState(() {
-                                _expandedGroupTitle = expanded ? 'Support & Aesthetics' : null;
-                              });
-                            },
-                            children: [
-                              _menuItem(
-                                context,
-                                controller,
-                                icon: Icons.palette_outlined,
-                                title: 'Themes & Colors',
-                                destination: const AestheticsSettingsScreen(),
-                              ),
-                              ValueListenableBuilder<ProfileData>(
-                                valueListenable: currentProfile,
-                                builder: (context, profile, _) {
-                                  final isCommitteeOrAdmin = profile.role == UserRole.committeeMember ||
-                                      profile.role == UserRole.superUser ||
-                                      profile.designation == 'President' ||
-                                      profile.designation == 'Vice President';
-                                  return Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      _menuItem(
-                                        context,
-                                        controller,
-                                        icon: Icons.rate_review_outlined,
-                                        title: 'Feedback',
-                                        destination: isCommitteeOrAdmin
-                                            ? const FeedbackListScreen()
-                                            : const FeedbackScreen(),
-                                      ),
-                                      if (isCommitteeOrAdmin)
-                                        _menuItem(
-                                          context,
-                                          controller,
-                                          icon: Icons.analytics_outlined,
-                                          title: 'Admin Analytics',
-                                          destination: const AdminAnalyticsScreen(),
-                                        ),
-                                    ],
-                                  );
+                          ValueListenableBuilder<ProfileData>(
+                            valueListenable: currentProfile,
+                            builder: (context, profile, _) {
+                              final isCommitteeOrAdmin = profile.role == UserRole.committeeMember ||
+                                  profile.role == UserRole.superUser ||
+                                  profile.designation == 'President' ||
+                                  profile.designation == 'Vice President';
+
+                              return DrawerAccordionGroup(
+                                title: 'Support & Aesthetics',
+                                icon: Icons.settings_outlined,
+                                isExpanded: _expandedGroupTitle == 'Support & Aesthetics',
+                                onToggle: (expanded) {
+                                  setState(() {
+                                    _expandedGroupTitle = expanded ? 'Support & Aesthetics' : null;
+                                  });
                                 },
-                              ),
-                            ],
+                                children: [
+                                  _menuItem(
+                                    context,
+                                    controller,
+                                    icon: Icons.palette_outlined,
+                                    title: 'Themes & Colors',
+                                    destination: const AestheticsSettingsScreen(),
+                                  ),
+                                  _menuItem(
+                                    context,
+                                    controller,
+                                    icon: Icons.rate_review_outlined,
+                                    title: 'Feedback',
+                                    destination: isCommitteeOrAdmin
+                                        ? const FeedbackListScreen()
+                                        : const FeedbackScreen(),
+                                  ),
+                                  if (isCommitteeOrAdmin)
+                                    _menuItem(
+                                      context,
+                                      controller,
+                                      icon: Icons.analytics_outlined,
+                                      title: 'Admin Analytics',
+                                      destination: const AdminAnalyticsScreen(),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
 
                           const SizedBox(height: 16),

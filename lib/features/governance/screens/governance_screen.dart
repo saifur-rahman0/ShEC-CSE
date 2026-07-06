@@ -1297,7 +1297,7 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12.0),
                       child: Text(
-                        '📝 Nominations open on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationStart!)}',
+                        'Nominations open on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationStart!)}',
                         style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blueGrey, fontSize: 13),
                       ),
                     )
@@ -1305,7 +1305,7 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12.0),
                       child: Text(
-                        '🔥 Nominations are active! Submissions close on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationEnd!)}',
+                        'Nominations are active! Submissions close on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationEnd!)}',
                         style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.orange, fontSize: 13),
                       ),
                     )
@@ -1313,7 +1313,7 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12.0),
                       child: Text(
-                        '✅ Nominations closed on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationEnd!)}',
+                        'Nominations closed on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationEnd!)}',
                         style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blueGrey, fontSize: 13),
                       ),
                     ),

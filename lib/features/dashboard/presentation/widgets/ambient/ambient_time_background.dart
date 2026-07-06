@@ -193,7 +193,7 @@ class _AmbientTimeBackgroundState extends State<AmbientTimeBackground> with Sing
           }
         }
 
-        final isBackgroundDark = isDark || _timePeriod == TimePeriod.night || _timePeriod == TimePeriod.evening;
+        final isBackgroundDark = isDark;
         final systemOverlayStyle = SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: isBackgroundDark ? Brightness.light : Brightness.dark,
