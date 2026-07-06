@@ -5,6 +5,10 @@ import 'package:ShEC_CSE/features/resources/screens/resources_screen.dart';
 import 'package:ShEC_CSE/features/department/presentation/screens/department_screen.dart';
 import 'package:ShEC_CSE/features/jobs/screens/jobs_screen.dart';
 import 'package:ShEC_CSE/features/governance/screens/governance_screen.dart';
+import 'package:ShEC_CSE/features/governance/models/poll_model.dart';
+import 'package:ShEC_CSE/features/governance/models/election_model.dart';
+import 'package:ShEC_CSE/features/governance/services/governance_service.dart';
+import 'package:intl/intl.dart';
 import 'package:ShEC_CSE/features/club/screens/club_screen.dart';
 import 'package:ShEC_CSE/features/gallery/models/gallery_state.dart';
 import 'package:ShEC_CSE/backend/services/gallery_service.dart';
@@ -47,6 +51,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
   );
   int _currentPage = 10080;
   Timer? _carouselTimer;
+  List<Poll> _livePolls = [];
+  List<Election> _liveElections = [];
+  bool _loadingGovernance = true;
+
+  Future<void> _loadGovernanceData() async {
+    try {
+      final polls = await GovernanceService.fetchActivePolls();
+      final elections = await GovernanceService.fetchElections();
+      final now = DateTime.now();
+      
+      final livePolls = polls.where((p) {
+        final isLive = p.startTime != null && p.deadline != null && now.isAfter(p.startTime!) && now.isBefore(p.deadline!);
+        final isUpcoming = p.startTime != null && now.isBefore(p.startTime!);
+        return isLive || isUpcoming;
+      }).toList();
+
+      final liveElections = elections.where((el) {
+        final isLive = el.votingStart != null && el.votingEnd != null && now.isAfter(el.votingStart!) && now.isBefore(el.votingEnd!);
+        final isUpcoming = el.votingStart != null && now.isBefore(el.votingStart!);
+        return isLive || isUpcoming;
+      }).toList();
+
+      if (mounted) {
+        setState(() {
+          _livePolls = livePolls;
+          _liveElections = liveElections;
+          _loadingGovernance = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading governance data: $e');
+      if (mounted) {
+        setState(() {
+          _loadingGovernance = false;
+        });
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -55,6 +97,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     context.read<NoticeBloc>().add(const FetchNoticesRequested());
     context.read<ContestBloc>().add(const FetchContestsRequested());
     _startCarouselTimer();
+    _loadGovernanceData();
   }
 
   @override
@@ -217,6 +260,89 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
+
+        if (!_loadingGovernance && (_livePolls.isNotEmpty || _liveElections.isNotEmpty)) ...[
+          const SizedBox(height: 32),
+          _buildSectionHeader(
+            'Live & Upcoming Governance',
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GovernanceScreen())),
+          ),
+          const SizedBox(height: 12),
+          Column(
+            children: [
+              ..._liveElections.map((el) {
+                final now = DateTime.now();
+                final isLive = el.votingStart != null && el.votingEnd != null && now.isAfter(el.votingStart!) && now.isBefore(el.votingEnd!);
+                
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: isLive ? Colors.green.shade50 : Colors.amber.shade50,
+                      child: Icon(
+                        Icons.how_to_vote,
+                        color: isLive ? Colors.green : Colors.amber.shade800,
+                      ),
+                    ),
+                    title: Text(el.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(
+                      isLive
+                          ? 'Voting is active! Ends in: ${_getFormattedRemainingTime(el.votingEnd!)}'
+                          : 'Upcoming! Starts on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.votingStart!)}',
+                      style: TextStyle(color: isLive ? Colors.green.shade700 : Colors.amber.shade800, fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const GovernanceScreen(initialTabIndex: 1),
+                        ),
+                      ).then((_) => _loadGovernanceData());
+                    },
+                  ),
+                );
+              }),
+              ..._livePolls.map((poll) {
+                final now = DateTime.now();
+                final isLive = poll.startTime != null && poll.deadline != null && now.isAfter(poll.startTime!) && now.isBefore(poll.deadline!);
+                
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: isLive ? Colors.blue.shade50 : Colors.amber.shade50,
+                      child: Icon(
+                        Icons.poll,
+                        color: isLive ? Colors.blue : Colors.amber.shade800,
+                      ),
+                    ),
+                    title: Text(poll.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(
+                      isLive
+                          ? 'Poll is active! Ends in: ${_getFormattedRemainingTime(poll.deadline!)}'
+                          : 'Upcoming! Starts on: ${DateFormat('yyyy-MM-dd HH:mm').format(poll.startTime!)}',
+                      style: TextStyle(color: isLive ? Colors.blue.shade700 : Colors.amber.shade800, fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const GovernanceScreen(initialTabIndex: 0),
+                        ),
+                      ).then((_) => _loadGovernanceData());
+                    },
+                  ),
+                );
+              }),
+            ],
+          ),
+        ],
 
         const SizedBox(height: 32),
 
@@ -567,5 +693,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     );
+  }
+
+  String _getFormattedRemainingTime(DateTime end) {
+    final diff = end.difference(DateTime.now());
+    if (diff.isNegative) return 'Ended';
+    if (diff.inDays > 0) {
+      return '${diff.inDays}d ${diff.inHours % 24}h remaining';
+    }
+    if (diff.inHours > 0) {
+      return '${diff.inHours}h ${diff.inMinutes % 60}m remaining';
+    }
+    return '${diff.inMinutes}m remaining';
   }
 }
