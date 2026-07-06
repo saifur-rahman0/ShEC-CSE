@@ -136,7 +136,7 @@ class GovernanceService {
     try {
       final response = await _client
           .from('elections')
-          .select('*, positions:election_positions(*, candidates:election_candidates(*, profiles(first_name, last_name, batch)))')
+          .select('*, positions:election_positions(*, candidates:election_candidates(*, profiles(first_name, last_name, batch), election_candidate_endorsements(count)))')
           .order('created_at', ascending: false);
 
       return response.map((e) => Election.fromJson(e)).toList();
@@ -168,6 +168,8 @@ class GovernanceService {
     try {
       final data = {
         'title': election.title,
+        'nomination_start': election.nominationStart?.toUtc().toIso8601String(),
+        'nomination_end': election.nominationEnd?.toUtc().toIso8601String(),
         'voting_start': election.votingStart?.toUtc().toIso8601String(),
         'voting_end': election.votingEnd?.toUtc().toIso8601String(),
         'status': election.status,
@@ -194,12 +196,17 @@ class GovernanceService {
 
         // Insert candidates if any
         if (candidates.isNotEmpty) {
-          final candidatesData = candidates.map((c) => {
-            'position_id': newPositionId,
-            'candidate_id': c['candidate_id'],
-            'manifesto': c['manifesto'] ?? '',
-            'photo_url': c['photo_url'],
-            'is_approved': true, // Approved directly by admin
+          final candidatesData = candidates.map((c) {
+            final rawPledges = c['pledges'];
+            final pledgesList = rawPledges is List ? List<String>.from(rawPledges) : <String>[];
+            return {
+              'position_id': newPositionId,
+              'candidate_id': c['candidate_id'],
+              'manifesto': c['manifesto'] ?? '',
+              'photo_url': c['photo_url'],
+              'is_approved': c['is_approved'] ?? true, // Approved directly by admin
+              'pledges': pledgesList,
+            };
           }).toList();
           await _client.from('election_candidates').insert(candidatesData);
         }
@@ -222,13 +229,21 @@ class GovernanceService {
     }
   }
 
-  static Future<void> applyForCandidacy(String positionId, String userId, String manifesto, String? photoUrl) async {
+  static Future<void> applyForCandidacy({
+    required String positionId,
+    required String userId,
+    required String manifesto,
+    required List<String> pledges,
+    String? photoUrl,
+  }) async {
     try {
       await _client.from('election_candidates').insert({
         'position_id': positionId,
         'candidate_id': userId,
         'manifesto': manifesto,
+        'pledges': pledges,
         'photo_url': photoUrl,
+        'is_approved': false,
       });
     } catch (e) {
       debugPrint('Error applying for candidacy: $e');
@@ -307,6 +322,8 @@ class GovernanceService {
     try {
       final data = {
         'title': election.title,
+        'nomination_start': election.nominationStart?.toUtc().toIso8601String(),
+        'nomination_end': election.nominationEnd?.toUtc().toIso8601String(),
         'voting_start': election.votingStart?.toUtc().toIso8601String(),
         'voting_end': election.votingEnd?.toUtc().toIso8601String(),
         'status': election.status,
@@ -314,37 +331,115 @@ class GovernanceService {
       };
       await _client.from('elections').update(data).eq('id', electionId);
 
-      // Delete existing positions (cascades to candidates and votes)
-      await _client.from('election_positions').delete().eq('election_id', electionId);
+      final List<String> activePositionIds = [];
+      final List<String> activeCandidateIds = [];
 
-      // Re-insert positions and candidates
       for (int i = 0; i < positionsWithCandidatesData.length; i++) {
         final posData = positionsWithCandidatesData[i];
         final String title = posData['title'] as String;
+        final String? existingPosId = posData['id'] as String?;
         final List<Map<String, dynamic>> candidates = List<Map<String, dynamic>>.from(posData['candidates'] ?? []);
 
-        final posResponse = await _client.from('election_positions').insert({
-          'election_id': electionId,
-          'title': title,
-          'order_index': i,
-        }).select('id').single();
+        String positionId;
+        if (existingPosId != null && existingPosId.isNotEmpty) {
+          await _client.from('election_positions').update({
+            'title': title,
+            'order_index': i,
+          }).eq('id', existingPosId);
+          positionId = existingPosId;
+        } else {
+          final posResponse = await _client.from('election_positions').insert({
+            'election_id': electionId,
+            'title': title,
+            'order_index': i,
+          }).select('id').single();
+          positionId = posResponse['id'] as String;
+        }
+        activePositionIds.add(positionId);
 
-        final String newPositionId = posResponse['id'] as String;
+        for (var c in candidates) {
+          final String? existingCandId = c['id'] as String?;
+          final rawPledges = c['pledges'];
+          final pledgesList = rawPledges is List ? List<String>.from(rawPledges) : <String>[];
 
-        if (candidates.isNotEmpty) {
-          final candidatesData = candidates.map((c) => {
-            'position_id': newPositionId,
-            'candidate_id': c['candidate_id'],
-            'manifesto': c['manifesto'] ?? '',
-            'photo_url': c['photo_url'],
-            'is_approved': true,
-          }).toList();
-          await _client.from('election_candidates').insert(candidatesData);
+          if (existingCandId != null && existingCandId.isNotEmpty) {
+            await _client.from('election_candidates').update({
+              'manifesto': c['manifesto'] ?? '',
+              'pledges': pledgesList,
+              'photo_url': c['photo_url'],
+              'is_approved': c['is_approved'] ?? true,
+            }).eq('id', existingCandId);
+            activeCandidateIds.add(existingCandId);
+          } else {
+            final candResponse = await _client.from('election_candidates').insert({
+              'position_id': positionId,
+              'candidate_id': c['candidate_id'],
+              'manifesto': c['manifesto'] ?? '',
+              'pledges': pledgesList,
+              'photo_url': c['photo_url'],
+              'is_approved': c['is_approved'] ?? true,
+            }).select('id').single();
+            activeCandidateIds.add(candResponse['id'] as String);
+          }
+        }
+      }
+
+      final allDbPositions = await _client.from('election_positions').select('id').eq('election_id', electionId);
+      for (var row in allDbPositions) {
+        final posId = row['id'] as String;
+        if (!activePositionIds.contains(posId)) {
+          await _client.from('election_positions').delete().eq('id', posId);
+        } else {
+          final allDbCandidates = await _client.from('election_candidates').select('id').eq('position_id', posId);
+          for (var crow in allDbCandidates) {
+            final candId = crow['id'] as String;
+            if (!activeCandidateIds.contains(candId)) {
+              await _client.from('election_candidates').delete().eq('id', candId);
+            }
+          }
         }
       }
     } catch (e) {
       debugPrint('Error updating election: $e');
       rethrow;
+    }
+  }
+
+  // Endorsements Management
+  static Future<void> endorseCandidate(String candidateId, String userId) async {
+    try {
+      await _client.from('election_candidate_endorsements').insert({
+        'candidate_id': candidateId,
+        'endorser_id': userId,
+      });
+    } catch (e) {
+      debugPrint('Error endorsing candidate: $e');
+      rethrow;
+    }
+  }
+
+  static Future<void> removeEndorsement(String candidateId, String userId) async {
+    try {
+      await _client.from('election_candidate_endorsements')
+          .delete()
+          .eq('candidate_id', candidateId)
+          .eq('endorser_id', userId);
+    } catch (e) {
+      debugPrint('Error removing endorsement: $e');
+      rethrow;
+    }
+  }
+
+  static Future<List<String>> fetchUserEndorsements(String userId) async {
+    try {
+      final response = await _client
+          .from('election_candidate_endorsements')
+          .select('candidate_id')
+          .eq('endorser_id', userId);
+      return List<String>.from(response.map((x) => x['candidate_id'] as String));
+    } catch (e) {
+      debugPrint('Error fetching user endorsements: $e');
+      return [];
     }
   }
 

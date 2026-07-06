@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'ambient_settings.dart';
 import 'painters/aurora_blobs_painter.dart';
 import 'painters/wallpaper_pattern_painter.dart';
@@ -192,79 +193,91 @@ class _AmbientTimeBackgroundState extends State<AmbientTimeBackground> with Sing
           }
         }
 
-        return Stack(
-          children: [
-            // 0. Solid Base Opaque Background (Prevents behind-drawer elements from bleeding through when drawer is closed or dynamic auroras are toggled off)
-            Positioned.fill(
-              child: Container(
-                color: baseBg,
+        final isBackgroundDark = isDark || _timePeriod == TimePeriod.night || _timePeriod == TimePeriod.evening;
+        final systemOverlayStyle = SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isBackgroundDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isBackgroundDark ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor: baseBg,
+          systemNavigationBarIconBrightness: isBackgroundDark ? Brightness.light : Brightness.dark,
+        );
+
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: systemOverlayStyle,
+          child: Stack(
+            children: [
+              // 0. Solid Base Opaque Background (Prevents behind-drawer elements from bleeding through when drawer is closed or dynamic auroras are toggled off)
+              Positioned.fill(
+                child: Container(
+                  color: baseBg,
+                ),
               ),
-            ),
-            // 1. Slow Aurora Mesh Blobs Layer (Rendered below blur)
-            Positioned.fill(
-              child: isAuroraEnabled
-                  ? RepaintBoundary(
-                      child: CustomPaint(
-                        painter: AuroraBlobsPainter(
-                          animationValue: elapsedSeconds,
-                          colors: colors,
-                          style: currentStyle,
-                          auroraEnabled: isAuroraEnabled,
-                          isDark: isDark,
-                          speedFactor: speedFactor,
+              // 1. Slow Aurora Mesh Blobs Layer (Rendered below blur)
+              Positioned.fill(
+                child: isAuroraEnabled
+                    ? RepaintBoundary(
+                        child: CustomPaint(
+                          painter: AuroraBlobsPainter(
+                            animationValue: elapsedSeconds,
+                            colors: colors,
+                            style: currentStyle,
+                            auroraEnabled: isAuroraEnabled,
+                            isDark: isDark,
+                            speedFactor: speedFactor,
+                          ),
                         ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            // 2. High-Performance Gaussian Soft Blur (Only rendered when dynamic auroras are enabled to diffuse colors)
-            Positioned.fill(
-              child: isAuroraEnabled
-                  ? BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 35, sigmaY: 35),
-                      child: Container(color: Colors.transparent),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            // 3. Crisp, Static Background Wallpaper and Pattern Layer (Drawn OVER the blurred auroras so they stay crisp and sharp!)
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: WallpaperAndPatternPainter(
-                    colors: colors,
-                    primaryColor: Theme.of(context).colorScheme.primary,
-                    pattern: currentPattern,
-                    wallpaper: currentWallpaper,
-                    isDark: isDark,
-                    density: currentWallpaperDensity,
-                    animationValue: _animationController.value, // Pass animation value for custom pulsing light effect!
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              // 2. High-Performance Gaussian Soft Blur (Only rendered when dynamic auroras are enabled to diffuse colors)
+              Positioned.fill(
+                child: isAuroraEnabled
+                    ? BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 35, sigmaY: 35),
+                        child: Container(color: Colors.transparent),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              // 3. Crisp, Static Background Wallpaper and Pattern Layer (Drawn OVER the blurred auroras so they stay crisp and sharp!)
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: WallpaperAndPatternPainter(
+                      colors: colors,
+                      primaryColor: Theme.of(context).colorScheme.primary,
+                      pattern: currentPattern,
+                      wallpaper: currentWallpaper,
+                      isDark: isDark,
+                      density: currentWallpaperDensity,
+                      animationValue: _animationController.value, // Pass animation value for custom pulsing light effect!
+                    ),
                   ),
                 ),
               ),
-            ),
-            // 4. Crisp, High-Density Sparkles floating over the backdrop (Only rendered when sparkles are enabled)
-            Positioned.fill(
-              child: isSparklesEnabled
-                  ? RepaintBoundary(
-                      child: CustomPaint(
-                        painter: SparklesPainter(
-                          animationValue: _animationController.value,
-                          particles: _particles,
-                          sparkleColor: colors.sparkleColor,
-                          speedFactor: speedFactor,
-                          density: densityCount,
-                          style: currentStyle,
-                          isDark: isDark,
+              // 4. Crisp, High-Density Sparkles floating over the backdrop (Only rendered when sparkles are enabled)
+              Positioned.fill(
+                child: isSparklesEnabled
+                    ? RepaintBoundary(
+                        child: CustomPaint(
+                          painter: SparklesPainter(
+                            animationValue: _animationController.value,
+                            particles: _particles,
+                            sparkleColor: colors.sparkleColor,
+                            speedFactor: speedFactor,
+                            density: densityCount,
+                            style: currentStyle,
+                            isDark: isDark,
+                          ),
                         ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            // 5. Child Content Layer (Always structurally stable!)
-            Positioned.fill(
-              child: widget.useSafeArea ? SafeArea(child: widget.child) : widget.child,
-            ),
-          ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              // 5. Child Content Layer (Always structurally stable!)
+              Positioned.fill(
+                child: widget.useSafeArea ? SafeArea(child: widget.child) : widget.child,
+              ),
+            ],
+          ),
         );
       },
     );

@@ -40,6 +40,8 @@ class ElectionCandidate {
   final int voteCount;
   final bool isApproved;
   final DateTime declaredAt;
+  final List<String> pledges;
+  final int endorsementCount;
   
   // Joined fields from profiles
   final String? name;
@@ -54,6 +56,8 @@ class ElectionCandidate {
     this.voteCount = 0,
     this.isApproved = false,
     required this.declaredAt,
+    this.pledges = const [],
+    this.endorsementCount = 0,
     this.name,
     this.batch,
   });
@@ -68,6 +72,26 @@ class ElectionCandidate {
       cBatch = json['profiles']['batch'];
     }
 
+    final rawPledges = json['pledges'];
+    List<String> parsedPledges = [];
+    if (rawPledges is List) {
+      parsedPledges = List<String>.from(rawPledges);
+    }
+
+    // Endorsements count can come from join aggregate count or separate map field
+    int eCount = 0;
+    if (json['endorsements_count'] != null) {
+      eCount = json['endorsements_count'] as int;
+    } else if (json['election_candidate_endorsements'] is List) {
+      eCount = (json['election_candidate_endorsements'] as List).length;
+    } else if (json['election_candidate_endorsements'] != null && json['election_candidate_endorsements'] is Map) {
+      // In case of count aggregation e.g. election_candidate_endorsements(count)
+      final countObj = json['election_candidate_endorsements'];
+      if (countObj['count'] != null) {
+        eCount = countObj['count'] as int;
+      }
+    }
+
     return ElectionCandidate(
       id: json['id'] as String,
       positionId: json['position_id'] as String,
@@ -79,6 +103,8 @@ class ElectionCandidate {
       declaredAt: json['declared_at'] != null 
           ? DateTime.parse(json['declared_at'] as String) 
           : DateTime.now(),
+      pledges: parsedPledges,
+      endorsementCount: eCount,
       name: cName,
       batch: cBatch,
     );

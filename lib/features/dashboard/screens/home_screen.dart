@@ -68,9 +68,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }).toList();
 
       final liveElections = elections.where((el) {
-        final isLive = el.votingStart != null && el.votingEnd != null && now.isAfter(el.votingStart!) && now.isBefore(el.votingEnd!);
-        final isUpcoming = el.votingStart != null && now.isBefore(el.votingStart!);
-        return isLive || isUpcoming;
+        final isNom = el.nominationStart != null && el.nominationEnd != null && now.isAfter(el.nominationStart!) && now.isBefore(el.nominationEnd!);
+        final isUpcoming = el.nominationStart != null && now.isBefore(el.nominationStart!);
+        return isNom || isUpcoming;
       }).toList();
 
       if (mounted) {
@@ -272,7 +272,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               ..._liveElections.map((el) {
                 final now = DateTime.now();
-                final isLive = el.votingStart != null && el.votingEnd != null && now.isAfter(el.votingStart!) && now.isBefore(el.votingEnd!);
+                final isNom = el.nominationStart != null && el.nominationEnd != null && now.isAfter(el.nominationStart!) && now.isBefore(el.nominationEnd!);
+                
+                Color statusBg = Colors.grey.shade100;
+                Color statusColor = Colors.grey.shade700;
+                IconData statusIcon = Icons.date_range;
+                String subtitleText = '';
+                
+                if (isNom) {
+                  statusBg = Colors.orange.shade50;
+                  statusColor = Colors.orange.shade800;
+                  statusIcon = Icons.assignment_ind;
+                  subtitleText = 'Nominations are open! Closes in: ${_getFormattedRemainingTime(el.nominationEnd!)}';
+                } else {
+                  subtitleText = 'Upcoming! Nominations start: ${DateFormat('MM-dd HH:mm').format(el.nominationStart!)}';
+                }
                 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -280,18 +294,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   child: ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: isLive ? Colors.green.shade50 : Colors.amber.shade50,
+                      backgroundColor: statusBg,
                       child: Icon(
-                        Icons.how_to_vote,
-                        color: isLive ? Colors.green : Colors.amber.shade800,
+                        statusIcon,
+                        color: statusColor,
                       ),
                     ),
                     title: Text(el.title, style: const TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: Text(
-                      isLive
-                          ? 'Voting is active! Ends in: ${_getFormattedRemainingTime(el.votingEnd!)}'
-                          : 'Upcoming! Starts on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.votingStart!)}',
-                      style: TextStyle(color: isLive ? Colors.green.shade700 : Colors.amber.shade800, fontSize: 12),
+                      subtitleText,
+                      style: TextStyle(color: statusColor, fontSize: 12),
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
@@ -395,7 +407,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             }
             if (state is ContestLoaded) {
               final latest = state.items.where((c) => c.isApproved && c.isVisible).take(2).toList();
-              if (latest.isEmpty) return const Padding(padding: EdgeInsets.all(20), child: Center(child: Text('No upcoming contests')));
+              if (latest.isEmpty) return Padding(padding: const EdgeInsets.all(20), child: Center(child: Text('No upcoming contests')));
               return Column(
                 children: latest.map((c) => _buildListCard(
                   context, 

@@ -120,7 +120,9 @@ class ElectionTimelineStepper extends StatelessWidget {
                 if (start != null && end != null)
                   Text('${fmt.format(start)} - ${fmt.format(end)}', style: const TextStyle(fontSize: 10, color: Colors.grey))
                 else if (start != null)
-                  Text('Starts: ${fmt.format(start)}', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                  Text('Starts: ${fmt.format(start)}', style: const TextStyle(fontSize: 10, color: Colors.grey))
+                else if (end != null)
+                  Text('Deadline: ${fmt.format(end)}', style: const TextStyle(fontSize: 10, color: Colors.grey)),
                 const SizedBox(height: 6),
               ],
             ),
@@ -129,18 +131,18 @@ class ElectionTimelineStepper extends StatelessWidget {
       );
     }
 
-    final isUpcoming = election.votingStart != null && now.isBefore(election.votingStart!);
-    final isVote = election.votingStart != null && election.votingEnd != null &&
-        now.isAfter(election.votingStart!) && now.isBefore(election.votingEnd!);
-    final isComp = election.votingEnd != null && now.isAfter(election.votingEnd!);
+    final isUpcoming = election.nominationStart != null && now.isBefore(election.nominationStart!);
+    final isNom = election.nominationStart != null && election.nominationEnd != null &&
+        now.isAfter(election.nominationStart!) && now.isBefore(election.nominationEnd!);
+    final isComp = election.nominationEnd != null && now.isAfter(election.nominationEnd!);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Election Timeline Tracker', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        const Text('Nomination Timeline Tracker', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
         const SizedBox(height: 12),
-        step('1. Setup & Preparing', null, election.votingStart, isUpcoming, isVote || isComp),
-        step('2. Voting Period', election.votingStart, election.votingEnd, isVote, isComp),
+        step('1. Preparing', null, election.nominationStart, isUpcoming, isNom || isComp),
+        step('2. Nominations Open', election.nominationStart, election.nominationEnd, isNom, isComp),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -148,7 +150,7 @@ class ElectionTimelineStepper extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                '3. Results Announced', 
+                '3. Completed & Appointed', 
                 style: TextStyle(
                   fontWeight: FontWeight.bold, 
                   fontSize: 12,
@@ -182,6 +184,7 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
 
   final Set<String> _votedPollIds = {};
   final Set<String> _votedElectionIds = {};
+  final Set<String> _endorsedCandidateIds = {};
 
   bool get isAdmin => currentProfile.value.role == UserRole.superUser || currentProfile.value.role == UserRole.committeeMember;
 
@@ -223,6 +226,8 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
         final votes = await GovernanceService.fetchUserElectionVotes(election.id, currentProfile.value.id);
         if (votes.isNotEmpty) _votedElectionIds.add(election.id);
       }
+      final endorsements = await GovernanceService.fetchUserEndorsements(currentProfile.value.id);
+      _endorsedCandidateIds.addAll(endorsements);
 
       if (mounted) {
         setState(() {
@@ -418,25 +423,12 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
   }
 
   void _showCreateElectionDialog({Election? existingElection}) async {
-    if (_eligibleCandidates.isEmpty) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => const Center(child: CircularProgressIndicator()),
-      );
-      try {
-        _eligibleCandidates = await GovernanceService.fetchEligibleCandidates();
-      } catch (e) {
-        debugPrint('Error loading candidates: $e');
-      }
-      if (mounted) Navigator.pop(context);
-    }
-
     final titleCtrl = TextEditingController();
     
     final List<Map<String, dynamic>> selectedPositions = [];
-    DateTime? votingStart = DateTime.now();
-    DateTime? votingEnd = DateTime.now().add(const Duration(days: 4));
+    DateTime? nominationStart = DateTime.now();
+    DateTime? nominationEnd = DateTime.now().add(const Duration(days: 3));
+    String? errorMessage;
 
     const List<String> designations = [
       'President',
@@ -451,18 +443,22 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
 
     if (existingElection != null) {
       titleCtrl.text = existingElection.title;
-      votingStart = existingElection.votingStart;
-      votingEnd = existingElection.votingEnd;
+      nominationStart = existingElection.nominationStart;
+      nominationEnd = existingElection.nominationEnd;
       
       for (var p in existingElection.positions) {
         final List<Map<String, dynamic>> cands = p.candidates.map((c) => {
+          'id': c.id,
           'candidate_id': c.candidateId,
           'name': c.name ?? 'Unknown',
           'manifesto': c.manifesto,
+          'pledges': c.pledges,
           'photo_url': c.photoUrl,
+          'is_approved': c.isApproved,
         }).toList();
         
         selectedPositions.add({
+          'id': p.id,
           'title': p.title,
           'candidates': cands,
         });
@@ -479,22 +475,45 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
       context: context, 
       builder: (ctx) => StatefulBuilder(
         builder: (context, setModalState) {
-          final voteStartStr = votingStart != null ? DateFormat('yyyy-MM-dd HH:mm').format(votingStart!) : 'Select Vote Start';
-          final voteEndStr = votingEnd != null ? DateFormat('yyyy-MM-dd HH:mm').format(votingEnd!) : 'Select Vote End';
+          final nomStartStr = nominationStart != null ? DateFormat('yyyy-MM-dd HH:mm').format(nominationStart!) : 'Select Nomination Start';
+          final nomEndStr = nominationEnd != null ? DateFormat('yyyy-MM-dd HH:mm').format(nominationEnd!) : 'Select Nomination End';
 
           return AlertDialog(
             insetPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
-            title: Text(existingElection == null ? 'Create New Election' : 'Edit Election'),
+            title: Text(existingElection == null ? 'Create New Nomination Call' : 'Edit Nomination Call'),
             content: SizedBox(
               width: double.maxFinite,
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (errorMessage != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(8.0),
+                        margin: const EdgeInsets.only(bottom: 12.0),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(6.0),
+                          border: Border.all(color: Colors.red.shade200),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.error_outline, color: Colors.red.shade700, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                errorMessage!,
+                                style: TextStyle(color: Colors.red.shade900, fontSize: 12, fontWeight: FontWeight.w500),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     TextField(
                       controller: titleCtrl, 
                       decoration: const InputDecoration(
-                        labelText: 'Election Name (e.g. 2026 Committee)',
+                        labelText: 'Nomination Name (e.g. 2026 Committee)',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -507,22 +526,22 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Voting Start'),
-                      subtitle: Text(voteStartStr),
+                      title: const Text('Nomination Start'),
+                      subtitle: Text(nomStartStr),
                       trailing: const Icon(Icons.calendar_today),
                       onTap: () async {
-                        final dt = await _selectDateTime(context, 'Voting Start', votingStart);
-                        if (dt != null) setModalState(() => votingStart = dt);
+                        final dt = await _selectDateTime(context, 'Nomination Start', nominationStart);
+                        if (dt != null) setModalState(() => nominationStart = dt);
                       },
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Voting End'),
-                      subtitle: Text(voteEndStr),
+                      title: const Text('Nomination End'),
+                      subtitle: Text(nomEndStr),
                       trailing: const Icon(Icons.calendar_today),
                       onTap: () async {
-                        final dt = await _selectDateTime(context, 'Voting End', votingEnd);
-                        if (dt != null) setModalState(() => votingEnd = dt);
+                        final dt = await _selectDateTime(context, 'Nomination End', nominationEnd);
+                        if (dt != null) setModalState(() => nominationEnd = dt);
                       },
                     ),
                     
@@ -530,13 +549,12 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                     const SizedBox(height: 8),
                     const Align(
                       alignment: Alignment.centerLeft,
-                      child: Text('Positions & Candidates', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      child: Text('Positions Needed', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     ),
                     const SizedBox(height: 12),
                     
                     ...List.generate(selectedPositions.length, (idx) {
                       final pos = selectedPositions[idx];
-                      final posCandidates = List<Map<String, dynamic>>.from(pos['candidates']);
                       
                       return Card(
                         margin: const EdgeInsets.only(bottom: 12),
@@ -547,159 +565,32 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(10.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                          child: Row(
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: DropdownButtonFormField<String>(
-                                      isExpanded: true,
-                                      value: designations.contains(pos['title']) ? pos['title'] : designations.first,
-                                      decoration: const InputDecoration(labelText: 'Position Designation', isDense: true),
-                                      style: const TextStyle(fontSize: 14, color: Colors.black),
-                                      items: designations.map((d) => DropdownMenuItem(value: d, child: Text(d, style: const TextStyle(fontSize: 14)))).toList(),
-                                      onChanged: (v) {
-                                        if (v != null) {
-                                          setModalState(() {
-                                            pos['title'] = v;
-                                          });
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete, color: Colors.red, size: 20),
-                                    onPressed: () {
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  value: designations.contains(pos['title']) ? pos['title'] : designations.first,
+                                  decoration: const InputDecoration(labelText: 'Position Designation', isDense: true),
+                                  style: const TextStyle(fontSize: 14, color: Colors.black),
+                                  items: designations.map((d) => DropdownMenuItem(value: d, child: Text(d, style: const TextStyle(fontSize: 14)))).toList(),
+                                  onChanged: (v) {
+                                    if (v != null) {
                                       setModalState(() {
-                                        selectedPositions.removeAt(idx);
+                                        pos['title'] = v;
                                       });
-                                    },
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              const Text('Nominated Candidates:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                              const SizedBox(height: 6),
-                              
-                              if (posCandidates.isEmpty)
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 8.0),
-                                  child: Text('No candidates added yet', style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Colors.grey)),
-                                )
-                              else
-                                ...posCandidates.asMap().entries.map((candidateEntry) {
-                                  final cIdx = candidateEntry.key;
-                                  final cand = candidateEntry.value;
-                                  return Card(
-                                    margin: const EdgeInsets.only(bottom: 6),
-                                    color: Colors.white,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(8.0),
-                                      child: Row(
-                                        children: [
-                                          CircleAvatar(
-                                            radius: 14,
-                                            backgroundImage: cand['photo_url'] != null ? NetworkImage(cand['photo_url']) : null,
-                                            child: cand['photo_url'] == null ? const Icon(Icons.person, size: 14) : null,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(cand['name'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                                TextField(
-                                                  decoration: const InputDecoration(
-                                                    hintText: 'Enter manifesto (optional)', 
-                                                    isDense: true,
-                                                    hintStyle: TextStyle(fontSize: 11),
-                                                    contentPadding: EdgeInsets.symmetric(vertical: 4),
-                                                  ),
-                                                  controller: TextEditingController(text: cand['manifesto'])..selection = TextSelection.fromPosition(TextPosition(offset: (cand['manifesto'] as String).length)),
-                                                  style: const TextStyle(fontSize: 12),
-                                                  onChanged: (val) {
-                                                    cand['manifesto'] = val;
-                                                  },
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          IconButton(
-                                            padding: EdgeInsets.zero,
-                                            constraints: const BoxConstraints(),
-                                            icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent, size: 20),
-                                            onPressed: () {
-                                              setModalState(() {
-                                                posCandidates.removeAt(cIdx);
-                                                pos['candidates'] = posCandidates;
-                                              });
-                                            },
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              
-                              const SizedBox(height: 6),
-                              Center(
-                                child: TextButton.icon(
-                                  icon: const Icon(Icons.person_add, size: 16),
-                                  label: const Text('Add Candidate', style: TextStyle(fontSize: 12)),
-                                  onPressed: () {
-                                    showDialog(
-                                      context: context,
-                                      builder: (selectCtx) {
-                                        return AlertDialog(
-                                          title: const Text('Select Candidate'),
-                                          content: SizedBox(
-                                            width: double.maxFinite,
-                                            height: 300,
-                                            child: _eligibleCandidates.isEmpty
-                                                ? const Center(child: Text('No eligible members found.'))
-                                                : ListView.builder(
-                                                    itemCount: _eligibleCandidates.length,
-                                                    itemBuilder: (sc, cIdx) {
-                                                      final profile = _eligibleCandidates[cIdx];
-                                                      final fName = profile['first_name'] ?? '';
-                                                      final lName = profile['last_name'] ?? '';
-                                                      final name = '$fName $lName'.trim();
-                                                      final batch = profile['batch'] ?? 'N/A';
-                                                      final photoUrl = profile['profile_pic'];
-                                                      
-                                                      return ListTile(
-                                                        leading: CircleAvatar(
-                                                          backgroundImage: photoUrl != null ? NetworkImage(photoUrl) : null,
-                                                          child: photoUrl == null ? const Icon(Icons.person) : null,
-                                                        ),
-                                                        title: Text(name),
-                                                        subtitle: Text('Batch $batch'),
-                                                        onTap: () {
-                                                          setModalState(() {
-                                                            final exists = posCandidates.any((c) => c['candidate_id'] == profile['id']);
-                                                            if (!exists) {
-                                                              posCandidates.add({
-                                                                'candidate_id': profile['id'],
-                                                                'name': name,
-                                                                'manifesto': '',
-                                                                'photo_url': photoUrl,
-                                                              });
-                                                              pos['candidates'] = posCandidates;
-                                                            }
-                                                          });
-                                                          Navigator.pop(selectCtx);
-                                                        },
-                                                      );
-                                                    },
-                                                  ),
-                                          ),
-                                        );
-                                      },
-                                    );
+                                    }
                                   },
                                 ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton(
+                                icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                                onPressed: () {
+                                  setModalState(() {
+                                    selectedPositions.removeAt(idx);
+                                  });
+                                },
                               ),
                             ],
                           ),
@@ -729,15 +620,19 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
               ElevatedButton(
                 onPressed: () async {
                   if (titleCtrl.text.isEmpty || selectedPositions.isEmpty) {
-                    SnackBarUtils.showError(ctx, 'Please enter a title and add at least one position');
+                    setModalState(() {
+                      errorMessage = 'Please enter a title and add at least one position';
+                    });
                     return;
                   }
                   
                   final e = Election(
                     id: existingElection?.id ?? '',
                     title: titleCtrl.text.trim(),
-                    votingStart: votingStart,
-                    votingEnd: votingEnd,
+                    nominationStart: nominationStart,
+                    nominationEnd: nominationEnd,
+                    votingStart: null,
+                    votingEnd: null,
                     status: existingElection?.status ?? 'upcoming',
                     createdAt: existingElection?.createdAt ?? DateTime.now(),
                   );
@@ -745,17 +640,22 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                   try {
                     if (existingElection == null) {
                       await GovernanceService.createElectionWithCandidates(e, currentProfile.value.id, selectedPositions);
-                      if (ctx.mounted) SnackBarUtils.showSuccess(ctx, 'Election created successfully!');
+                      if (ctx.mounted) {
+                        Navigator.pop(ctx);
+                        SnackBarUtils.showSuccess(context, 'Nomination call created successfully!');
+                      }
                     } else {
                       await GovernanceService.updateElectionWithCandidates(existingElection.id, e, selectedPositions);
-                      if (ctx.mounted) SnackBarUtils.showSuccess(ctx, 'Election updated successfully!');
+                      if (ctx.mounted) {
+                        Navigator.pop(ctx);
+                        SnackBarUtils.showSuccess(context, 'Nomination call updated successfully!');
+                      }
                     }
-                    if (ctx.mounted) {
-                      Navigator.pop(ctx);
-                      _loadData();
-                    }
+                    _loadData();
                   } catch (err) {
-                    if (ctx.mounted) SnackBarUtils.showError(ctx, 'Failed to save election');
+                    setModalState(() {
+                      errorMessage = 'Failed to save nomination call: $err';
+                    });
                   }
                 },
                 child: Text(existingElection == null ? 'Create' : 'Save'),
@@ -769,66 +669,118 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
 
   void _showCandidacyDialog(Election election) {
     final manifestoCtrl = TextEditingController();
+    final List<TextEditingController> pledgeCtrls = [
+      TextEditingController(),
+      TextEditingController(),
+      TextEditingController(),
+    ];
     String? selectedPositionId;
     if (election.positions.isNotEmpty) {
       selectedPositionId = election.positions.first.id;
     }
     
-    showDialog(context: context, builder: (ctx) => StatefulBuilder(
-      builder: (context, setModalState) {
-        return AlertDialog(
-          title: const Text('Apply for Candidacy'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Apply for ${election.title}.'),
-              const SizedBox(height: 16),
-              if (election.positions.isNotEmpty)
-                DropdownButtonFormField<String>(
-                  value: selectedPositionId,
-                  decoration: const InputDecoration(labelText: 'Select Position', border: OutlineInputBorder()),
-                  items: election.positions.map((p) => DropdownMenuItem(value: p.id, child: Text(p.title))).toList(),
-                  onChanged: (v) {
-                    setModalState(() {
-                      selectedPositionId = v;
-                    });
-                  },
+    showDialog(
+      context: context, 
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
+            title: const Text('Apply for Candidacy'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Apply for ${election.title}. Nominate yourself for a specific position and share your campaign platform.',
+                      style: const TextStyle(fontSize: 13, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 16),
+                    if (election.positions.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        value: selectedPositionId,
+                        decoration: const InputDecoration(labelText: 'Select Position', border: OutlineInputBorder()),
+                        items: election.positions.map((p) => DropdownMenuItem(value: p.id, child: Text(p.title))).toList(),
+                        onChanged: (v) {
+                          setModalState(() {
+                            selectedPositionId = v;
+                          });
+                        },
+                      ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: manifestoCtrl,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Your Manifesto/Pitch',
+                        hintText: 'Describe your vision, qualifications, and why members should vote for you...',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Campaign Pledges (Max 3 Key Goals):',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    ...List.generate(3, (index) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8.0),
+                        child: TextField(
+                          controller: pledgeCtrls[index],
+                          decoration: InputDecoration(
+                            labelText: 'Pledge #${index + 1}',
+                            hintText: 'e.g. ${index == 0 ? "Organize 2 major department programming contests" : index == 1 ? "Acquire new hardware resources for program club" : "Host monthly developer networking seminars"}',
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
                 ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: manifestoCtrl,
-                maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Your Manifesto/Pitch', border: OutlineInputBorder()),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              ElevatedButton(
+                onPressed: () async {
+                  if (manifestoCtrl.text.isEmpty || selectedPositionId == null) {
+                    SnackBarUtils.showError(ctx, 'Please select a position and enter your manifesto.');
+                    return;
+                  }
+
+                  final pledges = pledgeCtrls
+                      .map((c) => c.text.trim())
+                      .where((text) => text.isNotEmpty)
+                      .toList();
+
+                  try {
+                    await GovernanceService.applyForCandidacy(
+                      positionId: selectedPositionId!, 
+                      userId: currentProfile.value.id, 
+                      manifesto: manifestoCtrl.text.trim(), 
+                      pledges: pledges,
+                      photoUrl: currentProfile.value.imagePath,
+                    );
+                    if (ctx.mounted) {
+                      Navigator.pop(ctx);
+                      SnackBarUtils.showSuccess(ctx, 'Nomination submitted! Awaiting admin approval.');
+                      _loadData();
+                    }
+                  } catch (e) {
+                    if (ctx.mounted) SnackBarUtils.showError(ctx, 'Failed to apply: $e');
+                  }
+                },
+                child: const Text('Apply'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () async {
-                if (manifestoCtrl.text.isEmpty || selectedPositionId == null) return;
-                try {
-                  await GovernanceService.applyForCandidacy(
-                    selectedPositionId!, 
-                    currentProfile.value.id, 
-                    manifestoCtrl.text.trim(), 
-                    currentProfile.value.imagePath,
-                  );
-                  if (ctx.mounted) {
-                    Navigator.pop(ctx);
-                    SnackBarUtils.showSuccess(ctx, 'Application submitted! Awaiting admin approval.');
-                    _loadData();
-                  }
-                } catch (e) {
-                  if (ctx.mounted) SnackBarUtils.showError(ctx, 'Failed to apply: $e');
-                }
-              },
-              child: const Text('Apply'),
-            ),
-          ],
-        );
-      }
-    ));
+          );
+        }
+      )
+    );
   }
 
   void _showVotersList(Poll poll) async {
@@ -1278,25 +1230,22 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
         itemCount: _elections.length,
         itemBuilder: (ctx, idx) {
           final el = _elections[idx];
-          final hasVoted = _votedElectionIds.contains(el.id);
-          
-          final isVoting = el.votingStart != null && el.votingEnd != null &&
-              now.isAfter(el.votingStart!) && now.isBefore(el.votingEnd!);
-              
-          final isUpcoming = el.votingStart != null && now.isBefore(el.votingStart!);
-          final isCompleted = el.votingEnd != null && now.isAfter(el.votingEnd!);
+          final isUpcoming = el.nominationStart != null && now.isBefore(el.nominationStart!);
+          final isNominating = el.nominationStart != null && el.nominationEnd != null &&
+              now.isAfter(el.nominationStart!) && now.isBefore(el.nominationEnd!);
+          final isCompleted = el.nominationEnd != null && now.isAfter(el.nominationEnd!);
 
           String statusLabel = el.status.toUpperCase();
           Color statusColor = Colors.blue;
           if (isUpcoming) {
             statusLabel = 'UPCOMING';
-            statusColor = Colors.amber;
-          } else if (isVoting) {
-            statusLabel = 'VOTING LIVE';
-            statusColor = Colors.green;
+            statusColor = Colors.grey;
+          } else if (isNominating) {
+            statusLabel = 'NOMINATIONS OPEN';
+            statusColor = Colors.orange;
           } else if (isCompleted) {
             statusLabel = 'COMPLETED';
-            statusColor = Colors.grey;
+            statusColor = Colors.blueGrey;
           }
 
           final List<ElectionCandidate> allPending = [];
@@ -1318,9 +1267,9 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                         label: Text(statusLabel, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 10)),
                         backgroundColor: statusColor,
                       ),
-                      if (el.votingEnd != null)
+                      if (el.nominationEnd != null)
                         Text(
-                          'Ends: ${DateFormat('MM-dd HH:mm').format(el.votingEnd!)}',
+                          'Deadline: ${DateFormat('MM-dd HH:mm').format(el.nominationEnd!)}',
                           style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                     ],
@@ -1343,95 +1292,239 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                   ),
                   const SizedBox(height: 12),
 
-                  if (isUpcoming) ...[
-                    Text(
-                      'Voting opens at: ${DateFormat('yyyy-MM-dd HH:mm').format(el.votingStart!)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.deepOrangeAccent),
+                  // Dynamic Timeline Status Message
+                  if (isUpcoming && el.nominationStart != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12.0),
+                      child: Text(
+                        '📝 Nominations open on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationStart!)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blueGrey, fontSize: 13),
+                      ),
+                    )
+                  else if (isNominating && el.nominationEnd != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12.0),
+                      child: Text(
+                        '🔥 Nominations are active! Submissions close on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationEnd!)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.orange, fontSize: 13),
+                      ),
+                    )
+                  else if (isCompleted && el.nominationEnd != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12.0),
+                      child: Text(
+                        '✅ Nominations closed on: ${DateFormat('yyyy-MM-dd HH:mm').format(el.nominationEnd!)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blueGrey, fontSize: 13),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    const Text('Nominated Candidates:', style: TextStyle(fontWeight: FontWeight.bold)),
+
+                  // Apply for Nomination / Candidacy Action Button
+                  if (isNominating) ...[
+                    Builder(builder: (ctx) {
+                      final hasApplied = el.positions.any((p) => p.candidates.any((c) => c.candidateId == currentProfile.value.id));
+                      if (hasApplied) {
+                        return const Card(
+                          color: Colors.blueGrey,
+                          margin: EdgeInsets.only(bottom: 16),
+                          child: Padding(
+                            padding: EdgeInsets.all(10.0),
+                            child: Row(
+                              children: [
+                                Icon(Icons.check_circle_outline, color: Colors.white),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'You have successfully nominated yourself for this election. Awaiting admin approval.',
+                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 16.0),
+                        child: ElevatedButton.icon(
+                          icon: const Icon(Icons.assignment_ind),
+                          label: const Text('Apply for Nomination'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.orange.shade800,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          onPressed: () => _showCandidacyDialog(el),
+                        ),
+                      );
+                    }),
+                  ],
+
+                  // Render Candidates List by Position
+                  if (!isUpcoming) ...[
+                    const Text('Election Candidates:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                     const SizedBox(height: 8),
                     ...el.positions.map((p) {
                       final approved = p.candidates.where((c) => c.isApproved).toList();
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
+                        padding: const EdgeInsets.only(bottom: 16.0),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(p.title, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
+                            Text(p.title, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 13)),
+                            const SizedBox(height: 6),
                             if (approved.isEmpty)
-                              const Text('No candidates nominated', style: TextStyle(fontStyle: FontStyle.italic, fontSize: 12))
+                              const Text('No candidates nominated yet.', style: TextStyle(fontStyle: FontStyle.italic, fontSize: 12, color: Colors.grey))
                             else
-                              ...approved.map((c) => Padding(
-                                padding: const EdgeInsets.only(left: 8.0, top: 4.0),
-                                child: Text('• ${c.name ?? 'Unknown'} (Batch ${c.batch})'),
-                              )),
+                              ...approved.map((c) {
+                                final isEndorsed = _endorsedCandidateIds.contains(c.id);
+                                return Card(
+                                  margin: const EdgeInsets.symmetric(vertical: 4),
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    side: BorderSide(color: Colors.grey.shade300),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(10.0),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            CircleAvatar(
+                                              radius: 16,
+                                              backgroundImage: c.photoUrl != null ? NetworkImage(c.photoUrl!) : null,
+                                              child: c.photoUrl == null ? const Icon(Icons.person, size: 16) : null,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(c.name ?? 'Unknown', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                                  Text('Batch ${c.batch ?? "N/A"}', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                                                ],
+                                              ),
+                                            ),
+                                            
+                                            // Endorsement Button Action
+                                            if (isNominating) ...[
+                                              Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  IconButton(
+                                                    icon: Icon(
+                                                      isEndorsed ? Icons.thumb_up : Icons.thumb_up_alt_outlined,
+                                                      color: isEndorsed ? Colors.blue : Colors.grey,
+                                                      size: 18,
+                                                    ),
+                                                    padding: EdgeInsets.zero,
+                                                    constraints: const BoxConstraints(),
+                                                    onPressed: () async {
+                                                      try {
+                                                        if (isEndorsed) {
+                                                          await GovernanceService.removeEndorsement(c.id, currentProfile.value.id);
+                                                        } else {
+                                                          await GovernanceService.endorseCandidate(c.id, currentProfile.value.id);
+                                                        }
+                                                        _loadData();
+                                                      } catch (e) {
+                                                        if (mounted) SnackBarUtils.showError(context, 'Error updating endorsement');
+                                                      }
+                                                    },
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    '${c.endorsementCount} ${c.endorsementCount == 1 ? "endorsement" : "endorsements"}',
+                                                    style: const TextStyle(fontSize: 9, color: Colors.grey, fontWeight: FontWeight.bold),
+                                                  ),
+                                                ],
+                                              ),
+                                            ] else ...[
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(4)),
+                                                child: Text(
+                                                  '👍 ${c.endorsementCount}',
+                                                  style: TextStyle(color: Colors.blue.shade700, fontSize: 10, fontWeight: FontWeight.bold),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        if (c.manifesto.isNotEmpty) ...[
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'manifesto: "${c.manifesto}"',
+                                            style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.black87),
+                                          ),
+                                        ],
+                                        if (c.pledges.isNotEmpty) ...[
+                                          const SizedBox(height: 8),
+                                          const Text('Campaign Pledges:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10, color: Colors.blueGrey)),
+                                          const SizedBox(height: 4),
+                                          ...c.pledges.map((p) => Padding(
+                                            padding: const EdgeInsets.only(left: 4.0, bottom: 2.0),
+                                            child: Row(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                const Text('• ', style: TextStyle(fontSize: 11)),
+                                                Expanded(
+                                                  child: Text(p, style: const TextStyle(fontSize: 11)),
+                                                ),
+                                              ],
+                                            ),
+                                          )),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
                           ],
                         ),
                       );
                     }),
                   ],
 
-                  if (isVoting || isCompleted) ...[
-                    if (hasVoted) 
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 16.0),
-                        child: Text('✅ You have cast your vote.', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
-                      ),
-                    
-                    if (isVoting && !hasVoted)
-                      ElevatedButton.icon(
-                        icon: const Icon(Icons.how_to_vote, size: 24),
-                        label: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12.0),
-                          child: Text('Open Ballot (Vote for All Positions)', style: TextStyle(fontSize: 16)),
-                        ),
-                        style: ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primaryContainer),
-                        onPressed: () {
-                          Navigator.push(context, MaterialPageRoute(
-                            builder: (_) => ElectionBallotScreen(
-                              election: el,
-                              onVoteCast: () {
-                                _loadData();
-                              },
-                            )
-                          ));
-                        },
-                      ),
-                    
-                    // Show results summary grouped by position if completed or voted or admin
-                    if (isCompleted || hasVoted || isAdmin) ...[
-                      const SizedBox(height: 16),
-                      const Divider(),
-                      const SizedBox(height: 8),
-                      const Text('Results Summary:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      const SizedBox(height: 12),
-                      ...el.positions.map((p) {
-                        final approved = p.candidates.where((c) => c.isApproved).toList();
-                        approved.sort((a, b) => b.voteCount.compareTo(a.voteCount));
-                        
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(p.title, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
-                              const SizedBox(height: 4),
-                              if (approved.isEmpty)
-                                const Text('No candidates', style: TextStyle(fontStyle: FontStyle.italic, fontSize: 12))
-                              else
-                                ...approved.map((c) => Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  if (isCompleted) ...[
+                    const SizedBox(height: 16),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    const Text('Appointed Officers:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.green)),
+                    const SizedBox(height: 12),
+                    ...el.positions.map((p) {
+                      final appointed = p.candidates.where((c) => c.isApproved).toList();
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(p.title, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
+                            const SizedBox(height: 4),
+                            if (appointed.isEmpty)
+                              const Text('No candidates appointed/approved for this position.', style: TextStyle(fontStyle: FontStyle.italic, fontSize: 12, color: Colors.grey))
+                            else
+                              ...appointed.map((c) => Padding(
+                                padding: const EdgeInsets.only(top: 4.0),
+                                child: Row(
                                   children: [
-                                    Text(c.name ?? 'Unknown'),
-                                    Text('${c.voteCount} votes', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    CircleAvatar(
+                                      radius: 12,
+                                      backgroundImage: c.photoUrl != null ? NetworkImage(c.photoUrl!) : null,
+                                      child: c.photoUrl == null ? const Icon(Icons.person, size: 12) : null,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(c.name ?? 'Unknown', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    const SizedBox(width: 4),
+                                    Text('(Batch ${c.batch ?? "N/A"})', style: const TextStyle(fontSize: 11, color: Colors.grey)),
                                   ],
-                                )),
-                            ],
-                          ),
-                        );
-                      }),
-                    ],
+                                ),
+                              )),
+                          ],
+                        ),
+                      );
+                    }),
                   ],
 
                   // Admin actions panel inside the card
@@ -1476,30 +1569,73 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                       const SizedBox(height: 12),
                       const Text('Pending Candidate Applications:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                       ...allPending.map((c) {
-                        // Find which position this candidate applied for
                         final pos = el.positions.firstWhere((p) => p.id == c.positionId);
-                        return ListTile(
-                          leading: const CircleAvatar(child: Icon(Icons.person_pin)),
-                          title: Text('${c.name ?? 'Unknown candidate'} (${pos.title})'),
-                          subtitle: Text('Pitch: ${c.manifesto}'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.check, color: Colors.green),
-                                onPressed: () async {
-                                  await GovernanceService.approveCandidate(c.id, true);
-                                  _loadData();
-                                },
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.close, color: Colors.red),
-                                onPressed: () async {
-                                  await GovernanceService.approveCandidate(c.id, false);
-                                  _loadData();
-                                },
-                              ),
-                            ],
+                        return Card(
+                          margin: const EdgeInsets.only(top: 8),
+                          color: Colors.amber.shade50,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10.0),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                CircleAvatar(
+                                  radius: 16,
+                                  backgroundImage: c.photoUrl != null ? NetworkImage(c.photoUrl!) : null,
+                                  child: c.photoUrl == null ? const Icon(Icons.person, size: 16) : null,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${c.name ?? 'Unknown'} running for ${pos.title}',
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text('Pitch: "${c.manifesto}"', style: const TextStyle(fontSize: 12)),
+                                      if (c.pledges.isNotEmpty) ...[
+                                        const SizedBox(height: 6),
+                                        const Text('Pledges:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10, color: Colors.blueGrey)),
+                                        const SizedBox(height: 2),
+                                        ...c.pledges.map((p) => Text('• $p', style: const TextStyle(fontSize: 11))),
+                                      ],
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Endorsements Count: ${c.endorsementCount}',
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.blue),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.check_circle, color: Colors.green, size: 24),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      onPressed: () async {
+                                        await GovernanceService.approveCandidate(c.id, true);
+                                        _loadData();
+                                      },
+                                    ),
+                                    const SizedBox(width: 8),
+                                    IconButton(
+                                      icon: const Icon(Icons.cancel, color: Colors.red, size: 24),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      onPressed: () async {
+                                        // Reject candidate
+                                        await GovernanceService.approveCandidate(c.id, false);
+                                        _loadData();
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       })
