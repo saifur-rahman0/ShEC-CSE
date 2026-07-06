@@ -1,9 +1,39 @@
 import 'package:flutter/foundation.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 
-class ElectionCandidate {
+class ElectionPosition {
   final String id;
   final String electionId;
+  final String title;
+  final int orderIndex;
+  
+  // A position can contain its candidates after joining
+  final List<ElectionCandidate> candidates;
+
+  ElectionPosition({
+    required this.id,
+    required this.electionId,
+    required this.title,
+    this.orderIndex = 0,
+    this.candidates = const [],
+  });
+
+  factory ElectionPosition.fromJson(Map<String, dynamic> json) {
+    return ElectionPosition(
+      id: json['id'] as String,
+      electionId: json['election_id'] as String,
+      title: json['title'] as String,
+      orderIndex: json['order_index'] as int? ?? 0,
+      candidates: json['candidates'] != null 
+          ? (json['candidates'] as List).map((c) => ElectionCandidate.fromJson(c as Map<String, dynamic>)).toList()
+          : [],
+    );
+  }
+}
+
+class ElectionCandidate {
+  final String id;
+  final String positionId;
   final String candidateId;
   final String manifesto;
   final String? photoUrl;
@@ -17,7 +47,7 @@ class ElectionCandidate {
 
   ElectionCandidate({
     required this.id,
-    required this.electionId,
+    required this.positionId,
     required this.candidateId,
     this.manifesto = '',
     this.photoUrl,
@@ -40,7 +70,7 @@ class ElectionCandidate {
 
     return ElectionCandidate(
       id: json['id'] as String,
-      electionId: json['election_id'] as String,
+      positionId: json['position_id'] as String,
       candidateId: json['candidate_id'] as String,
       manifesto: json['manifesto'] as String? ?? '',
       photoUrl: json['photo_url'] as String?,
@@ -58,7 +88,6 @@ class ElectionCandidate {
 class Election {
   final String id;
   final String title;
-  final String position;
   final DateTime? nominationStart;
   final DateTime? nominationEnd;
   final DateTime? votingStart;
@@ -68,12 +97,11 @@ class Election {
   final String? createdBy;
   final DateTime createdAt;
   
-  final List<ElectionCandidate> candidates;
+  final List<ElectionPosition> positions;
 
   Election({
     required this.id,
     required this.title,
-    required this.position,
     this.nominationStart,
     this.nominationEnd,
     this.votingStart,
@@ -82,26 +110,25 @@ class Election {
     this.eligibility = 'all_members',
     this.createdBy,
     required this.createdAt,
-    this.candidates = const [],
+    this.positions = const [],
   });
 
   factory Election.fromJson(Map<String, dynamic> json) {
     return Election(
       id: json['id'] as String,
       title: json['title'] as String,
-      position: json['position'] as String,
-      nominationStart: json['nomination_start'] != null ? DateTime.parse(json['nomination_start'] as String) : null,
-      nominationEnd: json['nomination_end'] != null ? DateTime.parse(json['nomination_end'] as String) : null,
-      votingStart: json['voting_start'] != null ? DateTime.parse(json['voting_start'] as String) : null,
-      votingEnd: json['voting_end'] != null ? DateTime.parse(json['voting_end'] as String) : null,
+      nominationStart: json['nomination_start'] != null ? DateTime.parse(json['nomination_start'] as String).toLocal() : null,
+      nominationEnd: json['nomination_end'] != null ? DateTime.parse(json['nomination_end'] as String).toLocal() : null,
+      votingStart: json['voting_start'] != null ? DateTime.parse(json['voting_start'] as String).toLocal() : null,
+      votingEnd: json['voting_end'] != null ? DateTime.parse(json['voting_end'] as String).toLocal() : null,
       status: json['status'] as String? ?? 'upcoming',
       eligibility: json['eligibility'] as String? ?? 'all_members',
       createdBy: json['created_by'] as String?,
       createdAt: json['created_at'] != null 
-          ? DateTime.parse(json['created_at'] as String) 
+          ? DateTime.parse(json['created_at'] as String).toLocal() 
           : DateTime.now(),
-      candidates: json['candidates'] != null 
-          ? (json['candidates'] as List).map((c) => ElectionCandidate.fromJson(c as Map<String, dynamic>)).toList()
+      positions: json['positions'] != null 
+          ? (json['positions'] as List).map((p) => ElectionPosition.fromJson(p as Map<String, dynamic>)).toList()
           : [],
     );
   }
@@ -109,14 +136,14 @@ class Election {
 
 class ElectionVote {
   final String id;
-  final String electionId;
+  final String positionId;
   final String voterId;
   final String candidateId;
   final DateTime votedAt;
 
   ElectionVote({
     required this.id,
-    required this.electionId,
+    required this.positionId,
     required this.voterId,
     required this.candidateId,
     required this.votedAt,
@@ -125,7 +152,7 @@ class ElectionVote {
   factory ElectionVote.fromJson(Map<String, dynamic> json) {
     return ElectionVote(
       id: json['id'] as String,
-      electionId: json['election_id'] as String,
+      positionId: json['position_id'] as String,
       voterId: json['voter_id'] as String,
       candidateId: json['candidate_id'] as String,
       votedAt: json['voted_at'] != null 

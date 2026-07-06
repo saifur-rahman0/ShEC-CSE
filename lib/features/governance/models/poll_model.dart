@@ -60,11 +60,11 @@ class Poll {
       title: json['title'] as String,
       description: json['description'] as String?,
       isPublic: json['is_public'] as bool? ?? false,
-      startTime: json['start_time'] != null ? DateTime.parse(json['start_time'] as String) : null,
-      deadline: json['deadline'] != null ? DateTime.parse(json['deadline'] as String) : null,
+      startTime: json['start_time'] != null ? DateTime.parse(json['start_time'] as String).toLocal() : null,
+      deadline: json['deadline'] != null ? DateTime.parse(json['deadline'] as String).toLocal() : null,
       createdBy: json['created_by'] as String?,
       createdAt: json['created_at'] != null 
-          ? DateTime.parse(json['created_at'] as String) 
+          ? DateTime.parse(json['created_at'] as String).toLocal() 
           : DateTime.now(),
       options: json['options'] != null 
           ? (json['options'] as List).map((o) => PollOption.fromJson(o as Map<String, dynamic>)).toList()

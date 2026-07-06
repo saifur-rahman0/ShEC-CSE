@@ -161,6 +161,28 @@ Deno.serve(async (req) => {
         .is("is_approved", true);
       recipientTokens = profiles?.map(p => p.fcm_token).filter(Boolean) || [];
 
+    } else if (table === "polls") {
+      title = `New Poll: ${record.title}`;
+      body = record.description || "A new poll has been posted in Governance.";
+
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("fcm_token")
+        .is("is_approved", true)
+        .neq("id", record.created_by);
+      recipientTokens = profiles?.map(p => p.fcm_token).filter(Boolean) || [];
+
+    } else if (table === "elections") {
+      title = `New Election: ${record.title}`;
+      body = `A new election has been scheduled! Check the timeline.`;
+
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("fcm_token")
+        .is("is_approved", true)
+        .neq("id", record.created_by);
+      recipientTokens = profiles?.map(p => p.fcm_token).filter(Boolean) || [];
+
     } else if (table === "certificates") {
       // Notify the certificate recipient directly
       const memberName = record.member_name || "Member";

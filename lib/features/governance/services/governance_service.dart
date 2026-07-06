@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:ShEC_CSE/features/governance/models/poll_model.dart';
 import 'package:ShEC_CSE/features/governance/models/election_model.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
+import 'package:ShEC_CSE/backend/services/notification_service.dart';
 
 class GovernanceService {
   static final SupabaseClient _client = Supabase.instance.client;
@@ -31,8 +32,8 @@ class GovernanceService {
         'title': poll.title,
         'description': poll.description,
         'is_public': poll.isPublic,
-        'start_time': poll.startTime?.toIso8601String(),
-        'deadline': poll.deadline?.toIso8601String(),
+        'start_time': poll.startTime?.toUtc().toIso8601String(),
+        'deadline': poll.deadline?.toUtc().toIso8601String(),
         'created_by': userId,
       };
 
@@ -51,6 +52,30 @@ class GovernanceService {
       debugPrint('Simulating Push Notification: "New Poll: ${poll.title}" to channel: Polls');
     } catch (e) {
       debugPrint('Error creating poll: $e');
+      rethrow;
+    }
+  }
+
+  static Future<void> updatePoll(Poll poll) async {
+    try {
+      await _client.from('polls').update({
+        'title': poll.title,
+        'description': poll.description,
+        'is_public': poll.isPublic,
+        'start_time': poll.startTime?.toUtc().toIso8601String(),
+        'deadline': poll.deadline?.toUtc().toIso8601String(),
+      }).eq('id', poll.id);
+    } catch (e) {
+      debugPrint('Error updating poll: $e');
+      rethrow;
+    }
+  }
+
+  static Future<void> deletePoll(String pollId) async {
+    try {
+      await _client.from('polls').delete().eq('id', pollId);
+    } catch (e) {
+      debugPrint('Error deleting poll: $e');
       rethrow;
     }
   }
@@ -111,7 +136,7 @@ class GovernanceService {
     try {
       final response = await _client
           .from('elections')
-          .select('*, candidates:election_candidates(*, profiles(first_name, last_name, batch))')
+          .select('*, positions:election_positions(*, candidates:election_candidates(*, profiles(first_name, last_name, batch)))')
           .order('created_at', ascending: false);
 
       return response.map((e) => Election.fromJson(e)).toList();
@@ -121,21 +146,64 @@ class GovernanceService {
     }
   }
 
-  static Future<void> createElection(Election election, String userId) async {
+  static Future<List<Map<String, dynamic>>> fetchEligibleCandidates() async {
+    try {
+      final response = await _client
+          .from('profiles')
+          .select('id, first_name, last_name, batch, profile_pic')
+          .eq('is_approved', true)
+          .order('first_name');
+      return List<Map<String, dynamic>>.from(response);
+    } catch (e) {
+      debugPrint('Error fetching eligible candidates: $e');
+      return [];
+    }
+  }
+
+  static Future<void> createElectionWithCandidates(
+    Election election, 
+    String userId, 
+    List<Map<String, dynamic>> positionsWithCandidatesData
+  ) async {
     try {
       final data = {
         'title': election.title,
-        'position': election.position,
-        'nomination_start': election.nominationStart?.toIso8601String(),
-        'nomination_end': election.nominationEnd?.toIso8601String(),
-        'voting_start': election.votingStart?.toIso8601String(),
-        'voting_end': election.votingEnd?.toIso8601String(),
+        'voting_start': election.votingStart?.toUtc().toIso8601String(),
+        'voting_end': election.votingEnd?.toUtc().toIso8601String(),
         'status': election.status,
         'eligibility': election.eligibility,
         'created_by': userId,
       };
 
-      await _client.from('elections').insert(data);
+      final response = await _client.from('elections').insert(data).select('id').single();
+      final String newElectionId = response['id'] as String;
+
+      for (int i = 0; i < positionsWithCandidatesData.length; i++) {
+        final posData = positionsWithCandidatesData[i];
+        final String title = posData['title'] as String;
+        final List<Map<String, dynamic>> candidates = List<Map<String, dynamic>>.from(posData['candidates'] ?? []);
+
+        // Insert position
+        final posResponse = await _client.from('election_positions').insert({
+          'election_id': newElectionId,
+          'title': title,
+          'order_index': i,
+        }).select('id').single();
+
+        final String newPositionId = posResponse['id'] as String;
+
+        // Insert candidates if any
+        if (candidates.isNotEmpty) {
+          final candidatesData = candidates.map((c) => {
+            'position_id': newPositionId,
+            'candidate_id': c['candidate_id'],
+            'manifesto': c['manifesto'] ?? '',
+            'photo_url': c['photo_url'],
+            'is_approved': true, // Approved directly by admin
+          }).toList();
+          await _client.from('election_candidates').insert(candidatesData);
+        }
+      }
       
       // Simulate Push Notification
       debugPrint('Simulating Push Notification: "New Election: ${election.title}" to channel: Elections');
@@ -154,10 +222,10 @@ class GovernanceService {
     }
   }
 
-  static Future<void> applyForCandidacy(String electionId, String userId, String manifesto, String? photoUrl) async {
+  static Future<void> applyForCandidacy(String positionId, String userId, String manifesto, String? photoUrl) async {
     try {
       await _client.from('election_candidates').insert({
-        'election_id': electionId,
+        'position_id': positionId,
         'candidate_id': userId,
         'manifesto': manifesto,
         'photo_url': photoUrl,
@@ -177,40 +245,35 @@ class GovernanceService {
     }
   }
 
-  static Future<void> castElectionVote(String electionId, String candidateRowId, String userId) async {
+  static Future<void> castElectionVotesBatch(List<Map<String, dynamic>> votesData, List<String> candidateIds) async {
     try {
-      await _client.from('election_votes').insert({
-        'election_id': electionId,
-        'candidate_id': candidateRowId,
-        'voter_id': userId,
-      });
+      await _client.from('election_votes').insert(votesData);
 
-      // Increment vote count
-      final data = await _client.from('election_candidates').select('vote_count').eq('id', candidateRowId).single();
-      final currentCount = data['vote_count'] as int? ?? 0;
-      await _client.from('election_candidates').update({'vote_count': currentCount + 1}).eq('id', candidateRowId);
-      
+      // Increment vote counts (using an RPC or loop)
+      // Since it's a batch, we'll increment each individually or using an RPC.
+      // Doing it in a loop for simplicity as the scale is small per user vote.
+      for (var cId in candidateIds) {
+        final data = await _client.from('election_candidates').select('vote_count').eq('id', cId).single();
+        final currentCount = data['vote_count'] as int? ?? 0;
+        await _client.from('election_candidates').update({'vote_count': currentCount + 1}).eq('id', cId);
+      }
     } catch (e) {
-      debugPrint('Error casting election vote: $e');
+      debugPrint('Error casting batch election votes: $e');
       rethrow;
     }
   }
   
-  static Future<ElectionVote?> fetchUserElectionVote(String electionId, String userId) async {
+  static Future<List<ElectionVote>> fetchUserElectionVotes(String electionId, String userId) async {
     try {
       final response = await _client
           .from('election_votes')
-          .select()
-          .eq('election_id', electionId)
-          .eq('voter_id', userId)
-          .maybeSingle();
-      if (response != null) {
-        return ElectionVote.fromJson(response);
-      }
-      return null;
+          .select('*, election_positions!inner(election_id)')
+          .eq('election_positions.election_id', electionId)
+          .eq('voter_id', userId);
+      return response.map((v) => ElectionVote.fromJson(v)).toList();
     } catch (e) {
-      debugPrint('Error fetching user election vote: $e');
-      return null;
+      debugPrint('Error fetching user election votes: $e');
+      return [];
     }
   }
 
@@ -224,6 +287,121 @@ class GovernanceService {
     } catch (e) {
       debugPrint('Error fetching detailed poll votes: $e');
       return [];
+    }
+  }
+
+  static Future<void> deleteElection(String electionId) async {
+    try {
+      await _client.from('elections').delete().eq('id', electionId);
+    } catch (e) {
+      debugPrint('Error deleting election: $e');
+      rethrow;
+    }
+  }
+
+  static Future<void> updateElectionWithCandidates(
+    String electionId,
+    Election election, 
+    List<Map<String, dynamic>> positionsWithCandidatesData
+  ) async {
+    try {
+      final data = {
+        'title': election.title,
+        'voting_start': election.votingStart?.toUtc().toIso8601String(),
+        'voting_end': election.votingEnd?.toUtc().toIso8601String(),
+        'status': election.status,
+        'eligibility': election.eligibility,
+      };
+      await _client.from('elections').update(data).eq('id', electionId);
+
+      // Delete existing positions (cascades to candidates and votes)
+      await _client.from('election_positions').delete().eq('election_id', electionId);
+
+      // Re-insert positions and candidates
+      for (int i = 0; i < positionsWithCandidatesData.length; i++) {
+        final posData = positionsWithCandidatesData[i];
+        final String title = posData['title'] as String;
+        final List<Map<String, dynamic>> candidates = List<Map<String, dynamic>>.from(posData['candidates'] ?? []);
+
+        final posResponse = await _client.from('election_positions').insert({
+          'election_id': electionId,
+          'title': title,
+          'order_index': i,
+        }).select('id').single();
+
+        final String newPositionId = posResponse['id'] as String;
+
+        if (candidates.isNotEmpty) {
+          final candidatesData = candidates.map((c) => {
+            'position_id': newPositionId,
+            'candidate_id': c['candidate_id'],
+            'manifesto': c['manifesto'] ?? '',
+            'photo_url': c['photo_url'],
+            'is_approved': true,
+          }).toList();
+          await _client.from('election_candidates').insert(candidatesData);
+        }
+      }
+    } catch (e) {
+      debugPrint('Error updating election: $e');
+      rethrow;
+    }
+  }
+
+  static RealtimeChannel? _governanceChannel;
+
+  static void subscribeToGovernance() {
+    if (_governanceChannel != null) {
+      debugPrint('Already subscribed to governance channel, skipping.');
+      return;
+    }
+
+    _governanceChannel = _client
+      .channel('public:governance')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'polls',
+        callback: (payload) {
+          final data = payload.newRecord;
+          if (data['created_by'] != currentProfile.value.id) {
+            NotificationService.incrementUnread('polls');
+            NotificationService.showNotification(
+              id: 101,
+              title: 'New Poll: ${data['title']}',
+              body: data['description'] ?? 'A new poll has been posted in Governance.',
+            );
+          }
+        },
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'elections',
+        callback: (payload) {
+          final data = payload.newRecord;
+          if (data['created_by'] != currentProfile.value.id) {
+            NotificationService.incrementUnread('elections');
+            NotificationService.showNotification(
+              id: 102,
+              title: 'New Election: ${data['title']}',
+              body: 'Apply for candidacy or vote for the position of ${data['position']}.',
+            );
+          }
+        },
+      );
+
+    _governanceChannel!.subscribe();
+  }
+
+  static Future<void> unsubscribeFromGovernance() async {
+    if (_governanceChannel != null) {
+      try {
+        await _client.removeChannel(_governanceChannel!);
+        _governanceChannel = null;
+      } catch (e) {
+        debugPrint('Error removing governance channel: $e');
+      }
     }
   }
 }

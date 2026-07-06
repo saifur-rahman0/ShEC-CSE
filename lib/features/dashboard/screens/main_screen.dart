@@ -11,6 +11,7 @@ import 'package:ShEC_CSE/backend/services/notice_service.dart';
 import 'package:ShEC_CSE/backend/services/job_service.dart';
 import 'package:ShEC_CSE/backend/services/contest_service.dart';
 import 'package:ShEC_CSE/backend/services/chat_service.dart';
+import 'package:ShEC_CSE/features/governance/services/governance_service.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/main_drawer_menu.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
 import 'package:ShEC_CSE/core/services/tour_service.dart';
@@ -63,6 +64,7 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
     JobService.subscribeToJobs();
     ContestService.subscribeToContests();
     ChatService.subscribeToAllMessages();
+    GovernanceService.subscribeToGovernance();
 
     // Check & Subscribe for App Updates
     UpdateService.instance.subscribeToUpdates();
@@ -117,6 +119,7 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
     JobService.unsubscribeFromJobs();
     ContestService.unsubscribeFromContests();
     ChatService.unsubscribeFromMessages();
+    GovernanceService.unsubscribeFromGovernance();
     super.dispose();
   }
 
@@ -134,6 +137,7 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
       JobService.unsubscribeFromJobs().then((_) => JobService.subscribeToJobs());
       ContestService.unsubscribeFromContests().then((_) => ContestService.subscribeToContests());
       ChatService.unsubscribeFromMessages().then((_) => ChatService.subscribeToAllMessages());
+      GovernanceService.unsubscribeFromGovernance().then((_) => GovernanceService.subscribeToGovernance());
     }
   }
 
