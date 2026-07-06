@@ -13,6 +13,7 @@ import '../presentation/bloc/alumni_event.dart';
 import '../presentation/bloc/alumni_state.dart';
 import 'alumni_detail_screen.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
+import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 
 class AlumniScreen extends StatefulWidget {
   const AlumniScreen({super.key});
@@ -285,7 +286,9 @@ class _AlumniScreenState extends State<AlumniScreen> {
         ),
       body: BlocBuilder<AlumniBloc, AlumniState>(
         builder: (context, state) {
-          final isAdmin = currentProfile.value.role != UserRole.student;
+          final profile = currentProfile.value;
+          final isAdmin = profile.role == UserRole.superUser || 
+              (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageAlumni ?? false));
           List<AlumniItem> visible = [];
           if (state is AlumniLoading || state is AlumniInitial) {
             return const Center(child: CircularProgressIndicator());
@@ -335,7 +338,9 @@ class _AlumniScreenState extends State<AlumniScreen> {
       floatingActionButton: ValueListenableBuilder<ProfileData>(
         valueListenable: currentProfile,
         builder: (context, profile, _) {
-          if (profile.role != UserRole.student) {
+          final isAdmin = profile.role == UserRole.superUser || 
+              (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageAlumni ?? false));
+          if (isAdmin) {
             return FloatingActionButton(
               onPressed: () => _showAlumniForm(),
               child: const Icon(Icons.add),
@@ -351,7 +356,8 @@ class _AlumniScreenState extends State<AlumniScreen> {
   Widget _buildCard(AlumniItem alumni) {
     final colors = Theme.of(context).colorScheme;
     final profile = currentProfile.value;
-    final isAdmin = profile.role != UserRole.student;
+    final isAdmin = profile.role == UserRole.superUser || 
+        (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageAlumni ?? false));
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),

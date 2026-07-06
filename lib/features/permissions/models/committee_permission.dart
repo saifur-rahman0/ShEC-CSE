@@ -6,6 +6,13 @@ class CommitteePermission {
   final bool canManageResources;
   final bool canManageAccounting;
   final bool canApproveMembers;
+  final bool canManageGallery;
+  final bool canManageAlumni;
+  final bool canManageGovernance;
+  final bool canManageDepartment;
+  final bool canManageResults;
+  final bool canManageAbout;
+  final bool canManageClub;
 
   CommitteePermission({
     required this.userId,
@@ -15,6 +22,13 @@ class CommitteePermission {
     this.canManageResources = false,
     this.canManageAccounting = false,
     this.canApproveMembers = false,
+    this.canManageGallery = false,
+    this.canManageAlumni = false,
+    this.canManageGovernance = false,
+    this.canManageDepartment = false,
+    this.canManageResults = false,
+    this.canManageAbout = false,
+    this.canManageClub = false,
   });
 
   CommitteePermission copyWith({
@@ -25,6 +39,13 @@ class CommitteePermission {
     bool? canManageResources,
     bool? canManageAccounting,
     bool? canApproveMembers,
+    bool? canManageGallery,
+    bool? canManageAlumni,
+    bool? canManageGovernance,
+    bool? canManageDepartment,
+    bool? canManageResults,
+    bool? canManageAbout,
+    bool? canManageClub,
   }) {
     return CommitteePermission(
       userId: userId ?? this.userId,
@@ -34,6 +55,13 @@ class CommitteePermission {
       canManageResources: canManageResources ?? this.canManageResources,
       canManageAccounting: canManageAccounting ?? this.canManageAccounting,
       canApproveMembers: canApproveMembers ?? this.canApproveMembers,
+      canManageGallery: canManageGallery ?? this.canManageGallery,
+      canManageAlumni: canManageAlumni ?? this.canManageAlumni,
+      canManageGovernance: canManageGovernance ?? this.canManageGovernance,
+      canManageDepartment: canManageDepartment ?? this.canManageDepartment,
+      canManageResults: canManageResults ?? this.canManageResults,
+      canManageAbout: canManageAbout ?? this.canManageAbout,
+      canManageClub: canManageClub ?? this.canManageClub,
     );
   }
 
@@ -46,6 +74,13 @@ class CommitteePermission {
       'can_manage_resources': canManageResources,
       'can_manage_accounting': canManageAccounting,
       'can_approve_members': canApproveMembers,
+      'can_manage_gallery': canManageGallery,
+      'can_manage_alumni': canManageAlumni,
+      'can_manage_governance': canManageGovernance,
+      'can_manage_department': canManageDepartment,
+      'can_manage_results': canManageResults,
+      'can_manage_about': canManageAbout,
+      'can_manage_club': canManageClub,
     };
   }
 
@@ -58,6 +93,13 @@ class CommitteePermission {
       canManageResources: map['can_manage_resources'] ?? false,
       canManageAccounting: map['can_manage_accounting'] ?? false,
       canApproveMembers: map['can_approve_members'] ?? false,
+      canManageGallery: map['can_manage_gallery'] ?? false,
+      canManageAlumni: map['can_manage_alumni'] ?? false,
+      canManageGovernance: map['can_manage_governance'] ?? false,
+      canManageDepartment: map['can_manage_department'] ?? false,
+      canManageResults: map['can_manage_results'] ?? false,
+      canManageAbout: map['can_manage_about'] ?? false,
+      canManageClub: map['can_manage_club'] ?? false,
     );
   }
 
@@ -100,6 +142,13 @@ class CommitteePermission {
       canManageResources: true,
       canManageAccounting: true,
       canApproveMembers: true,
+      canManageGallery: true,
+      canManageAlumni: true,
+      canManageGovernance: true,
+      canManageDepartment: true,
+      canManageResults: true,
+      canManageAbout: true,
+      canManageClub: true,
     );
   }
 

@@ -8,6 +8,7 @@ import 'package:ShEC_CSE/features/governance/screens/election_ballot_screen.dart
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
+import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 
 // ─── Custom Premium Animated Result Chart ──────────────────────────────────────
 class VoteResultChart extends StatelessWidget {
@@ -134,15 +135,21 @@ class ElectionTimelineStepper extends StatelessWidget {
     final isUpcoming = election.nominationStart != null && now.isBefore(election.nominationStart!);
     final isNom = election.nominationStart != null && election.nominationEnd != null &&
         now.isAfter(election.nominationStart!) && now.isBefore(election.nominationEnd!);
-    final isComp = election.nominationEnd != null && now.isAfter(election.nominationEnd!);
+    final isVotingUpcoming = election.nominationEnd != null && election.votingStart != null &&
+        now.isAfter(election.nominationEnd!) && now.isBefore(election.votingStart!);
+    final isVoting = election.votingStart != null && election.votingEnd != null &&
+        now.isAfter(election.votingStart!) && now.isBefore(election.votingEnd!);
+    final isComp = election.votingEnd != null && now.isAfter(election.votingEnd!);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Nomination Timeline Tracker', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        const Text('Election Timeline Tracker', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
         const SizedBox(height: 12),
-        step('1. Preparing', null, election.nominationStart, isUpcoming, isNom || isComp),
-        step('2. Nominations Open', election.nominationStart, election.nominationEnd, isNom, isComp),
+        step('1. Preparing', null, election.nominationStart, isUpcoming, isNom || isVotingUpcoming || isVoting || isComp),
+        step('2. Nominations Open', election.nominationStart, election.nominationEnd, isNom, isVotingUpcoming || isVoting || isComp),
+        step('3. Campaigning / Review', election.nominationEnd, election.votingStart, isVotingUpcoming, isVoting || isComp),
+        step('4. Voting Open', election.votingStart, election.votingEnd, isVoting, isComp),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -150,7 +157,7 @@ class ElectionTimelineStepper extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                '3. Completed & Appointed', 
+                '5. Completed & Results', 
                 style: TextStyle(
                   fontWeight: FontWeight.bold, 
                   fontSize: 12,
@@ -186,7 +193,8 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
   final Set<String> _votedElectionIds = {};
   final Set<String> _endorsedCandidateIds = {};
 
-  bool get isAdmin => currentProfile.value.role == UserRole.superUser || currentProfile.value.role == UserRole.committeeMember;
+  bool get isAdmin => currentProfile.value.role == UserRole.superUser || 
+      (currentProfile.value.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageGovernance ?? false));
 
   @override
   void initState() {
@@ -428,6 +436,8 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
     final List<Map<String, dynamic>> selectedPositions = [];
     DateTime? nominationStart = DateTime.now();
     DateTime? nominationEnd = DateTime.now().add(const Duration(days: 3));
+    DateTime? votingStart = DateTime.now().add(const Duration(days: 5));
+    DateTime? votingEnd = DateTime.now().add(const Duration(days: 7));
     String? errorMessage;
 
     const List<String> designations = [
@@ -445,6 +455,8 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
       titleCtrl.text = existingElection.title;
       nominationStart = existingElection.nominationStart;
       nominationEnd = existingElection.nominationEnd;
+      votingStart = existingElection.votingStart;
+      votingEnd = existingElection.votingEnd;
       
       for (var p in existingElection.positions) {
         final List<Map<String, dynamic>> cands = p.candidates.map((c) => {
@@ -477,6 +489,8 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
         builder: (context, setModalState) {
           final nomStartStr = nominationStart != null ? DateFormat('yyyy-MM-dd HH:mm').format(nominationStart!) : 'Select Nomination Start';
           final nomEndStr = nominationEnd != null ? DateFormat('yyyy-MM-dd HH:mm').format(nominationEnd!) : 'Select Nomination End';
+          final voteStartStr = votingStart != null ? DateFormat('yyyy-MM-dd HH:mm').format(votingStart!) : 'Select Voting Start';
+          final voteEndStr = votingEnd != null ? DateFormat('yyyy-MM-dd HH:mm').format(votingEnd!) : 'Select Voting End';
 
           return AlertDialog(
             insetPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
@@ -542,6 +556,26 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                       onTap: () async {
                         final dt = await _selectDateTime(context, 'Nomination End', nominationEnd);
                         if (dt != null) setModalState(() => nominationEnd = dt);
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Voting Start'),
+                      subtitle: Text(voteStartStr),
+                      trailing: const Icon(Icons.calendar_today),
+                      onTap: () async {
+                        final dt = await _selectDateTime(context, 'Voting Start', votingStart);
+                        if (dt != null) setModalState(() => votingStart = dt);
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Voting End'),
+                      subtitle: Text(voteEndStr),
+                      trailing: const Icon(Icons.calendar_today),
+                      onTap: () async {
+                        final dt = await _selectDateTime(context, 'Voting End', votingEnd);
+                        if (dt != null) setModalState(() => votingEnd = dt);
                       },
                     ),
                     
@@ -631,8 +665,8 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                     title: titleCtrl.text.trim(),
                     nominationStart: nominationStart,
                     nominationEnd: nominationEnd,
-                    votingStart: null,
-                    votingEnd: null,
+                    votingStart: votingStart,
+                    votingEnd: votingEnd,
                     status: existingElection?.status ?? 'upcoming',
                     createdAt: existingElection?.createdAt ?? DateTime.now(),
                   );

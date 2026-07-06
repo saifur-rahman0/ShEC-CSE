@@ -13,6 +13,7 @@ import '../../../backend/services/gallery_service.dart';
 import 'gallery_detail_screen.dart';
 import 'package:ShEC_CSE/core/utils/validation_rules.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
+import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 
 class GalleryScreen extends StatefulWidget {
   const GalleryScreen({super.key});
@@ -339,7 +340,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
         body: BlocBuilder<GalleryBloc, GalleryState>(
         builder: (context, state) {
           final profile = currentProfile.value;
-          final isAdmin = profile.role != UserRole.student;
+          final isAdmin = profile.role == UserRole.superUser || 
+              (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageGallery ?? false));
 
           List<GalleryItem> visibleItems = [];
           if (state is GalleryLoading || state is GalleryInitial) {
@@ -389,7 +391,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
       floatingActionButton: ValueListenableBuilder<ProfileData>(
         valueListenable: currentProfile,
         builder: (context, profile, _) {
-          if (profile.role != UserRole.student) {
+          final isAdmin = profile.role == UserRole.superUser || 
+              (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageGallery ?? false));
+          if (isAdmin) {
             return FloatingActionButton(
               onPressed: () => _showGalleryForm(context),
               child: const Icon(Icons.add_photo_alternate),
@@ -405,7 +409,8 @@ class _GalleryScreenState extends State<GalleryScreen> {
   Widget _buildGalleryCard({required BuildContext context, required GalleryItem item}) {
     final colors = Theme.of(context).colorScheme;
     final profile = currentProfile.value;
-    final isAdmin = profile.role != UserRole.student;
+    final isAdmin = profile.role == UserRole.superUser || 
+        (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageGallery ?? false));
     const defaultColor = Colors.blue;
 
     return Card(

@@ -8,6 +8,7 @@ import '../bloc/teacher_state.dart';
 import '../widgets/add_edit_teacher_sheet.dart';
 import '../widgets/teacher_card.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
+import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 
 class TeacherContactsScreen extends StatefulWidget {
   const TeacherContactsScreen({super.key});
@@ -83,7 +84,8 @@ class _TeacherContactsScreenState extends State<TeacherContactsScreen> {
             }
 
             final profile = currentProfile.value;
-            final isAdmin = profile.role != UserRole.student;
+            final isAdmin = profile.role == UserRole.superUser || 
+                (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageDepartment ?? false));
             final visible = isAdmin
                 ? teachers
                 : teachers.where((t) => t.isApproved && t.isVisible).toList();
@@ -121,7 +123,9 @@ class _TeacherContactsScreenState extends State<TeacherContactsScreen> {
       floatingActionButton: ValueListenableBuilder<ProfileData>(
         valueListenable: currentProfile,
         builder: (context, profile, _) {
-          if (profile.role != UserRole.student) {
+          final isAdmin = profile.role == UserRole.superUser || 
+              (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageDepartment ?? false));
+          if (isAdmin) {
             return FloatingActionButton(
               onPressed: () => _showTeacherForm(),
               child: const Icon(Icons.add),

@@ -17,6 +17,7 @@ import '../presentation/bloc/result_state.dart';
 import 'cgpa_prediction_chart.dart';
 import 'batch_results_tab.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
+import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -147,8 +148,7 @@ class _ResultsScreenState extends State<ResultsScreen> with SingleTickerProvider
                         },
                       ),
                       if (currentProfile.value.role == UserRole.superUser || 
-                          currentProfile.value.designation == 'President' || 
-                          currentProfile.value.designation == 'Vice President')
+                          (currentProfile.value.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageResults ?? false)))
                         PopupMenuButton<String>(
                           icon: const Icon(Icons.admin_panel_settings),
                           onSelected: (val) {

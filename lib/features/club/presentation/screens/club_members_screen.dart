@@ -36,7 +36,8 @@ class _ClubMembersScreenState extends State<ClubMembersScreen> with SingleTicker
   String _selectedSessionFilter = 'All';
   String _selectedDesignationFilter = 'All';
 
-  bool get isAdmin => currentProfile.value.role != UserRole.student;
+  bool get isAdmin => currentProfile.value.role == UserRole.superUser || 
+      (currentProfile.value.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageClub ?? false));
 
   List<String> get _availableSessions {
     final sessions = _allMembers
@@ -193,7 +194,7 @@ class _ClubMembersScreenState extends State<ClubMembersScreen> with SingleTicker
   @override
   void initState() {
     super.initState();
-    int tabCount = currentProfile.value.role != UserRole.student ? 3 : 2;
+    int tabCount = isAdmin ? 3 : 2;
     _tabController = TabController(length: tabCount, vsync: this);
     _fetchMembers();
 

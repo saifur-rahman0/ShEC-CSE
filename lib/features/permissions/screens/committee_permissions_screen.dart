@@ -141,6 +141,13 @@ class _CommitteePermissionsScreenState
     if (p.canManageResources) c++;
     if (p.canManageAccounting) c++;
     if (p.canApproveMembers) c++;
+    if (p.canManageGallery) c++;
+    if (p.canManageAlumni) c++;
+    if (p.canManageGovernance) c++;
+    if (p.canManageDepartment) c++;
+    if (p.canManageResults) c++;
+    if (p.canManageAbout) c++;
+    if (p.canManageClub) c++;
     return c;
   }
 
@@ -478,7 +485,7 @@ class _CommitteePermissionsScreenState
                               color: colors.primary, size: 18),
                           const SizedBox(width: 8),
                           Text(
-                            '$allowed / 6 permissions active',
+                            '$allowed / 13 permissions active',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -684,6 +691,76 @@ class _CommitteePermissionsScreenState
                           buildUpdated: (v) =>
                               activePerms.copyWith(canApproveMembers: v),
                         ),
+                        permTile(
+                          key: 'gallery',
+                          title: 'Manage Gallery',
+                          subtitle:
+                              'Upload, edit, and curate photos and albums in the club gallery',
+                          icon: Icons.photo_library_outlined,
+                          value: activePerms.canManageGallery,
+                          buildUpdated: (v) =>
+                              activePerms.copyWith(canManageGallery: v),
+                        ),
+                        permTile(
+                          key: 'alumni',
+                          title: 'Manage Alumni',
+                          subtitle:
+                              'Approve alumni profiles and manage the alumni directory',
+                          icon: Icons.school_outlined,
+                          value: activePerms.canManageAlumni,
+                          buildUpdated: (v) =>
+                              activePerms.copyWith(canManageAlumni: v),
+                        ),
+                        permTile(
+                          key: 'governance',
+                          title: 'Manage Governance',
+                          subtitle:
+                              'Create and manage club elections and public polls',
+                          icon: Icons.how_to_vote_outlined,
+                          value: activePerms.canManageGovernance,
+                          buildUpdated: (v) =>
+                              activePerms.copyWith(canManageGovernance: v),
+                        ),
+                        permTile(
+                          key: 'department',
+                          title: 'Manage Department',
+                          subtitle:
+                              'Update teacher contacts and departmental information',
+                          icon: Icons.domain_outlined,
+                          value: activePerms.canManageDepartment,
+                          buildUpdated: (v) =>
+                              activePerms.copyWith(canManageDepartment: v),
+                        ),
+                        permTile(
+                          key: 'results',
+                          title: 'Manage Results',
+                          subtitle:
+                              'Upload and update academic term results and GPAs',
+                          icon: Icons.analytics_outlined,
+                          value: activePerms.canManageResults,
+                          buildUpdated: (v) =>
+                              activePerms.copyWith(canManageResults: v),
+                        ),
+                        permTile(
+                          key: 'about',
+                          title: 'Manage About',
+                          subtitle:
+                              'Update app contributor credits and open-source info',
+                          icon: Icons.info_outline,
+                          value: activePerms.canManageAbout,
+                          buildUpdated: (v) =>
+                              activePerms.copyWith(canManageAbout: v),
+                        ),
+                        permTile(
+                          key: 'club',
+                          title: 'Manage Club',
+                          subtitle:
+                              'Manage overall club member data, fees, and committee access',
+                          icon: Icons.groups_outlined,
+                          value: activePerms.canManageClub,
+                          buildUpdated: (v) =>
+                              activePerms.copyWith(canManageClub: v),
+                        ),
                         if (_isSuperUser) ...[
                           const SizedBox(height: 16),
                           const Divider(thickness: 0.5),
@@ -722,10 +799,9 @@ class _CommitteePermissionsScreenState
           m.studentFullId.toLowerCase().contains(term);
     }).toList();
 
-    // Summary counts across whole committee
     final totalAllowed = _permissionsList.fold<int>(
         0, (sum, p) => sum + _allowedCount(p));
-    final maxPossible = _committeeMembers.length * 6;
+    final maxPossible = _committeeMembers.length * 13;
 
     return AmbientTimeBackground(
       child: Scaffold(
@@ -876,9 +952,9 @@ class _CommitteePermissionsScreenState
 
                                 // Colour the badge based on allowed count
                                 Color badgeColor;
-                                if (allowed == 6) {
+                                if (allowed == 13) {
                                   badgeColor = Colors.deepPurple;
-                                } else if (allowed >= 3) {
+                                } else if (allowed >= 6) {
                                   badgeColor = colors.primary;
                                 } else if (allowed > 0) {
                                   badgeColor = Colors.orange;
@@ -962,7 +1038,7 @@ class _CommitteePermissionsScreenState
                                                                 5),
                                                       ),
                                                       child: Text(
-                                                        '$allowed / 6',
+                                                        '$allowed / 13',
                                                         style: TextStyle(
                                                           fontSize: 9,
                                                           fontWeight:

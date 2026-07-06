@@ -5,6 +5,7 @@ import '../../models/teacher_state.dart';
 import '../bloc/teacher_bloc.dart';
 import '../bloc/teacher_event.dart';
 import '../screens/teacher_detail_screen.dart';
+import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 
 class TeacherCard extends StatelessWidget {
   final TeacherContact teacher;
@@ -21,7 +22,8 @@ class TeacherCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final isAdmin = profile.role != UserRole.student;
+    final isAdmin = profile.role == UserRole.superUser || 
+        (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageDepartment ?? false));
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),

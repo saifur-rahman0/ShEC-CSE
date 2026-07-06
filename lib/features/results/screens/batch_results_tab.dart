@@ -7,6 +7,7 @@ import '../../../backend/services/result_service.dart';
 import '../presentation/bloc/result_bloc.dart';
 import '../presentation/bloc/result_event.dart';
 import '../presentation/bloc/result_state.dart';
+import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 import 'cgpa_prediction_chart.dart';
 import 'batch_overview_chart.dart';
 import 'student_results_viewer_screen.dart';
@@ -124,7 +125,8 @@ class _BatchResultsTabState extends State<BatchResultsTab> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final profile = currentProfile.value;
-    final isCommittee = profile.role == UserRole.committeeMember || profile.role == UserRole.superUser;
+    final isCommittee = profile.role == UserRole.superUser || 
+        (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageResults ?? false));
     final mySession = profile.session;
 
     return BlocBuilder<ResultBloc, ResultState>(

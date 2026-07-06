@@ -13,6 +13,7 @@ import '../presentation/widgets/tech_radar_avatar.dart';
 import '../presentation/widgets/pulsing_status_light.dart';
 import '../presentation/widgets/cyber_mainframe_header.dart';
 import '../presentation/widgets/add_edit_contributor_sheet.dart';
+import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 
 class ContributorsScreen extends StatefulWidget {
   const ContributorsScreen({super.key});
@@ -511,7 +512,8 @@ class _ContributorsScreenState extends State<ContributorsScreen> with TickerProv
       floatingActionButton: ValueListenableBuilder<ProfileData>(
         valueListenable: currentProfile,
         builder: (context, profile, _) {
-          final isAdmin = profile.role != UserRole.student;
+          final isAdmin = profile.role == UserRole.superUser || 
+              (profile.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageAbout ?? false));
           if (!isAdmin) return const SizedBox.shrink();
           return FloatingActionButton.extended(
             onPressed: () => _showAddEditContributorSheet(),
@@ -526,7 +528,8 @@ class _ContributorsScreenState extends State<ContributorsScreen> with TickerProv
   Widget _buildContributorCard(ContributorItem contributor) {
     final colors = Theme.of(context).colorScheme;
     final isNight = Theme.of(context).brightness == Brightness.dark;
-    final isAdmin = currentProfile.value.role != UserRole.student;
+    final isAdmin = currentProfile.value.role == UserRole.superUser || 
+        (currentProfile.value.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageAbout ?? false));
     
     final futuristicColor = _getFuturisticColor(contributor.role);
 
