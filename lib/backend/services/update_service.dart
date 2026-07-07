@@ -10,7 +10,7 @@ class UpdateService extends ChangeNotifier {
   static final SupabaseClient _client = Supabase.instance.client;
 
   // Local static build information
-  static const int currentBuildNumber = 4;
+  static const int currentBuildNumber = 7;
   static const String currentVersion = '0.9.5';
 
   // State
