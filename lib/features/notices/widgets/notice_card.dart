@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../backend/services/notice_service.dart';
 import '../models/notice_state.dart';
 import '../screens/notice_detail_screen.dart';
+import '../../../backend/services/bookmark_service.dart';
+import 'package:flutter/services.dart';
+import 'notice_reaction_bar.dart';
 
 class NoticeCard extends StatelessWidget {
   final NoticeItem notice;
@@ -28,37 +31,50 @@ class NoticeCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     const defaultColor = Colors.blue;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colors.outline.withOpacity(0.1)),
-      ),
-      child: InkWell(
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Transform.translate(
+          offset: Offset(0, 16 * (1.0 - value)),
+          child: Opacity(
+            opacity: value,
+            child: child,
+          ),
+        );
+      },
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 8),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.outline.withOpacity(0.1)),
+        ),
+        child: InkWell(
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => NoticeDetailScreen(notice: notice)),
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  width: 60,
-                  height: 60,
+                  width: 50,
+                  height: 50,
                   color: defaultColor.withOpacity(0.1),
                   child: notice.imagePath != null && notice.imagePath!.isNotEmpty && notice.imagePath!.startsWith('http')
                       ? Image.network(notice.imagePath!, fit: BoxFit.cover, 
-                          errorBuilder: (_, __, ___) => const Icon(Icons.notifications, color: defaultColor, size: 24))
-                      : const Icon(Icons.notifications, color: defaultColor, size: 24),
+                          errorBuilder: (_, __, ___) => const Icon(Icons.notifications, color: defaultColor, size: 20))
+                      : const Icon(Icons.notifications, color: defaultColor, size: 20),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               
               Expanded(
                 child: Column(
@@ -87,7 +103,7 @@ class NoticeCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         Icon(Icons.calendar_today_outlined, size: 10, color: colors.onSurface.withOpacity(0.4)),
@@ -97,20 +113,41 @@ class NoticeCard extends StatelessWidget {
                           style: TextStyle(color: colors.onSurface.withOpacity(0.4), fontSize: 11),
                         ),
                         const Spacer(),
+                        ValueListenableBuilder<Set<String>>(
+                          valueListenable: BookmarkService.bookmarkedNoticeIds,
+                          builder: (context, bookmarkedIds, _) {
+                            final isBookmarked = bookmarkedIds.contains(notice.id);
+                            return IconButton(
+                              icon: Icon(
+                                isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                                size: 18,
+                                color: isBookmarked ? colors.primary : colors.onSurface.withOpacity(0.4),
+                              ),
+                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                BookmarkService.toggleNoticeBookmark(notice.id, isBookmarked);
+                              },
+                            );
+                          },
+                        ),
                         if (notice.tags.isNotEmpty)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
                               color: defaultColor.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               notice.tags.first,
-                              style: const TextStyle(color: defaultColor, fontSize: 10, fontWeight: FontWeight.bold),
+                              style: const TextStyle(color: defaultColor, fontSize: 9, fontWeight: FontWeight.bold),
                             ),
                           ),
                       ],
                     ),
+                    const SizedBox(height: 4),
+                    NoticeReactionBar(noticeId: notice.id),
                     if (!notice.isApproved || !notice.isVisible)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
@@ -151,6 +188,7 @@ class NoticeCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),

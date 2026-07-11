@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ShEC_CSE/features/dashboard/models/quick_access_state.dart';
+import 'package:ShEC_CSE/core/widgets/reverse_countdown_widget.dart';
+import 'package:ShEC_CSE/features/dashboard/presentation/widgets/streak_bottom_sheet.dart';
 import 'package:ShEC_CSE/features/cgpa_calculator/screens/cgpa_calculator_screen.dart';
 import 'package:ShEC_CSE/features/resources/screens/resources_screen.dart';
 import 'package:ShEC_CSE/features/department/presentation/screens/department_screen.dart';
@@ -21,6 +23,7 @@ import 'package:ShEC_CSE/features/contests/presentation/bloc/contest_event.dart'
 import 'package:ShEC_CSE/features/contests/presentation/bloc/contest_state.dart';
 import 'package:ShEC_CSE/features/gallery/screens/gallery_screen.dart';
 import 'package:ShEC_CSE/features/notices/widgets/notice_card.dart';
+import 'package:ShEC_CSE/features/notices/screens/notice_detail_screen.dart';
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ShEC_CSE/features/notices/presentation/bloc/notice_bloc.dart';
@@ -30,7 +33,6 @@ import 'package:ShEC_CSE/features/gallery/presentation/bloc/gallery_bloc.dart';
 import 'package:ShEC_CSE/features/gallery/presentation/bloc/gallery_event.dart';
 import 'package:ShEC_CSE/features/gallery/presentation/bloc/gallery_state.dart';
 
-import '../../jobs/screens/jobs_screen.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -107,6 +109,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
 
+  Future<void> _handleRefresh() async {
+    context.read<GalleryBloc>().add(const FetchGalleryItemsRequested());
+    context.read<NoticeBloc>().add(const FetchNoticesRequested());
+    context.read<ContestBloc>().add(const FetchContestsRequested());
+    await _loadGovernanceData();
+  }
+
   void _startCarouselTimer() {
     _carouselTimer = Timer.periodic(const Duration(seconds: 4), (Timer timer) {
       final state = context.read<GalleryBloc>().state;
@@ -134,7 +143,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 'res_main': Navigator.push(context, MaterialPageRoute(builder: (_) => const YearsScreen())); break;
       case 'dept_info': Navigator.push(context, MaterialPageRoute(builder: (_) => const DepartmentScreen())); break;
       case 'prog_club': Navigator.push(context, MaterialPageRoute(builder: (_) => const ClubScreen())); break;
-      case 'governance': Navigator.push(context, MaterialPageRoute(builder: (_) => const GovernanceScreen())); break;
+      case 'governance': 
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const GovernanceScreen())).then((_) => _loadGovernanceData()); 
+        break;
       case 'res_3_1_20':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const PdfsScreen(title: 'Session 20-21 Resources', color: Colors.teal, session: '20-21', semester: '1st Semester',)));
         break;
@@ -143,9 +154,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16.0),
-      children: [
+    return RefreshIndicator(
+      onRefresh: _handleRefresh,
+      child: ListView(
+        padding: const EdgeInsets.all(16.0),
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
         ValueListenableBuilder<ProfileData>(
           valueListenable: currentProfile,
           builder: (context, profile, _) {
@@ -172,15 +186,109 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
             final displayStr = name.isNotEmpty ? '$greeting, $name $emoji' : '$greeting $emoji';
 
-            return Text(
-              displayStr,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    displayStr,
+                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                if (profile.streakCount > 0)
+                  GestureDetector(
+                    onTap: () => StreakBottomSheet.show(context, profile),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('🔥', style: TextStyle(fontSize: 14)),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${profile.streakCount}',
+                            style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.orange),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             );
           },
         ),
         const SizedBox(height: 4),
         Text('Stay updated with departmental & club activities.', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6))),
         const SizedBox(height: 24),
+
+        // --- COMING UP WIDGET ---
+        StreamBuilder<({List<NoticeItem> club, List<NoticeItem> dept})>(
+          stream: NoticeService.noticesStream,
+          builder: (context, snapshot) {
+            final notices = [...NoticeService.clubNotices, ...NoticeService.deptNotices];
+            final pinnedNotices = notices.where((n) => n.isPinned && n.isApproved && n.isVisible).toList();
+
+            final List<_ComingUpItem> comingUpItems = [];
+
+            for (final notice in pinnedNotices) {
+              comingUpItems.add(_ComingUpItem(
+                id: notice.id,
+                title: notice.title,
+                date: notice.date,
+                type: 'Notice',
+                rawItem: notice,
+              ));
+            }
+
+            for (final poll in _livePolls) {
+              comingUpItems.add(_ComingUpItem(
+                id: poll.id,
+                title: poll.title,
+                date: poll.deadline != null ? 'Ends: ${DateFormat('dd MMM yyyy').format(poll.deadline!)}' : 'Active Poll',
+                type: 'Poll',
+                rawItem: poll,
+              ));
+            }
+
+            for (final election in _liveElections) {
+              comingUpItems.add(_ComingUpItem(
+                id: election.id,
+                title: election.title,
+                date: election.votingEnd != null ? 'Ends: ${DateFormat('dd MMM yyyy').format(election.votingEnd!)}' : 'Active Election',
+                type: 'Election',
+                rawItem: election,
+              ));
+            }
+
+            if (comingUpItems.isEmpty) return const SizedBox.shrink();
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSectionHeader('Coming Up', null),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 140,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: comingUpItems.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final item = comingUpItems[index];
+                      return _buildComingUpCard(context, item);
+                    },
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ],
+            );
+          },
+        ),
 
         // --- ANIMATED GALLERY CAROUSEL ---
         BlocBuilder<GalleryBloc, GalleryState>(
@@ -265,7 +373,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(height: 32),
           _buildSectionHeader(
             'Live & Upcoming Governance',
-            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GovernanceScreen())),
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GovernanceScreen())).then((_) => _loadGovernanceData()),
           ),
           const SizedBox(height: 12),
           Column(
@@ -277,15 +385,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Color statusBg = Colors.grey.shade100;
                 Color statusColor = Colors.grey.shade700;
                 IconData statusIcon = Icons.date_range;
-                String subtitleText = '';
+                Widget? subtitleWidget;
                 
                 if (isNom) {
                   statusBg = Colors.orange.shade50;
                   statusColor = Colors.orange.shade800;
                   statusIcon = Icons.assignment_ind;
-                  subtitleText = 'Nominations are open! Closes in: ${_getFormattedRemainingTime(el.nominationEnd!)}';
+                  subtitleWidget = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Nominations are open!', style: TextStyle(color: statusColor, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      ReverseCountdownWidget(
+                        targetDate: el.nominationEnd!,
+                        color: statusColor,
+                        onFinished: () => _loadGovernanceData(),
+                      ),
+                    ],
+                  );
                 } else {
-                  subtitleText = 'Upcoming! Nominations start: ${DateFormat('MM-dd HH:mm').format(el.nominationStart!)}';
+                  subtitleWidget = Text('Upcoming! Nominations start: ${DateFormat('MM-dd HH:mm').format(el.nominationStart!)}', style: TextStyle(color: statusColor, fontSize: 12));
                 }
                 
                 return Card(
@@ -301,10 +420,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     title: Text(el.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(
-                      subtitleText,
-                      style: TextStyle(color: statusColor, fontSize: 12),
-                    ),
+                    subtitle: subtitleWidget,
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
                       Navigator.push(
@@ -334,12 +450,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     title: Text(poll.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(
-                      isLive
-                          ? 'Poll is active! Ends in: ${_getFormattedRemainingTime(poll.deadline!)}'
-                          : 'Upcoming! Starts on: ${DateFormat('yyyy-MM-dd HH:mm').format(poll.startTime!)}',
-                      style: TextStyle(color: isLive ? Colors.blue.shade700 : Colors.amber.shade800, fontSize: 12),
-                    ),
+                    subtitle: isLive
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Poll is active!', style: TextStyle(color: Colors.blue.shade700, fontSize: 12)),
+                              const SizedBox(height: 4),
+                              ReverseCountdownWidget(
+                                targetDate: poll.deadline!,
+                                color: Colors.blue.shade700,
+                                onFinished: () => _loadGovernanceData(),
+                              ),
+                            ],
+                          )
+                        : Text('Upcoming! Starts on: ${DateFormat('yyyy-MM-dd HH:mm').format(poll.startTime!)}', style: TextStyle(color: Colors.amber.shade800, fontSize: 12)),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
                       Navigator.push(
@@ -425,8 +549,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           },
         ),
       ],
-    );
-  }
+    ),
+  );
+}
 
   void _showEditQuickAccessSheet(BuildContext context) {
     showModalBottomSheet(
@@ -570,12 +695,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title, VoidCallback onViewAll) {
+  Widget _buildSectionHeader(String title, VoidCallback? onViewAll) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        TextButton(onPressed: onViewAll, child: const Text('View All')),
+        if (onViewAll != null)
+          TextButton(onPressed: onViewAll, child: const Text('View All')),
       ],
     );
   }
@@ -718,4 +844,115 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     return '${diff.inMinutes}m remaining';
   }
+
+  Widget _buildComingUpCard(BuildContext context, _ComingUpItem item) {
+    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    
+    IconData icon;
+    String tag;
+    Color color;
+    VoidCallback onTap;
+
+    if (item.type == 'Notice') {
+      icon = Icons.push_pin;
+      tag = 'PINNED';
+      color = colors.primary;
+      onTap = () {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => NoticeDetailScreen(notice: item.rawItem as NoticeItem)));
+      };
+    } else if (item.type == 'Poll') {
+      icon = Icons.poll;
+      tag = 'POLL';
+      color = Colors.orange;
+      onTap = () {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const GovernanceScreen(initialTabIndex: 0)));
+      };
+    } else {
+      icon = Icons.how_to_vote;
+      tag = 'ELECTION';
+      color = Colors.teal;
+      onTap = () {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const GovernanceScreen(initialTabIndex: 1)));
+      };
+    }
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        width: 240,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: color.withOpacity(isDark ? 0.15 : 0.08),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withOpacity(0.2)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 14, color: color),
+                const SizedBox(width: 4),
+                Text(
+                  tag,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: color,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              item.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+            const Spacer(),
+            Row(
+              children: [
+                Icon(Icons.calendar_today, size: 12, color: colors.onSurface.withOpacity(0.6)),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    item.date,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: colors.onSurface.withOpacity(0.6),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ComingUpItem {
+  final String id;
+  final String title;
+  final String date;
+  final String type; // 'Notice' | 'Poll' | 'Election'
+  final dynamic rawItem;
+
+  _ComingUpItem({
+    required this.id,
+    required this.title,
+    required this.date,
+    required this.type,
+    required this.rawItem,
+  });
 }

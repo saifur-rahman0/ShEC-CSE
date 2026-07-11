@@ -202,6 +202,15 @@ Deno.serve(async (req) => {
           recipientTokens = [memberProfile.fcm_token];
         }
       }
+    } else if (table === "weekly_digests") {
+      title = record.title || "Weekly Digest";
+      body = record.body || "Check out what's new in ShEC CSE!";
+
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("fcm_token")
+        .is("is_approved", true);
+      recipientTokens = profiles?.map(p => p.fcm_token).filter(Boolean) || [];
     }
 
     if (recipientTokens.length === 0) {

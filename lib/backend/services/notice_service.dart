@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/notices/models/notice_state.dart';
 import '../../features/profile/models/profile_state.dart';
+import 'reaction_service.dart';
 import '../../core/services/cache_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/services/database_helper.dart';
 import '../../core/services/connectivity_service.dart';
 import 'package:ShEC_CSE/backend/services/notification_service.dart';
+import 'package:ShEC_CSE/backend/services/activity_service.dart';
 
 class NoticeService {
   static final SupabaseClient _client = Supabase.instance.client;
@@ -43,6 +45,9 @@ class NoticeService {
           }
           _clubNotices = clubList;
           _deptNotices = deptList;
+          
+          await ReactionService.fetchReactionsForNotices([..._clubNotices, ..._deptNotices].map((n) => n.id).toList());
+
           final result = (club: _clubNotices, dept: _deptNotices);
           _noticesStreamController.add(result);
           debugPrint('Successfully loaded notices from local SQLite database.');
@@ -87,6 +92,8 @@ class NoticeService {
     
     // Save the list response map in SQLite cache
     await DatabaseHelper.instance.saveCache('notices', json.encode(response));
+
+    await ReactionService.fetchReactionsForNotices([..._clubNotices, ..._deptNotices].map((n) => n.id).toList());
 
     final result = (club: _clubNotices, dept: _deptNotices);
     _noticesStreamController.add(result);
@@ -141,6 +148,13 @@ class NoticeService {
       }
       CacheService.invalidate(CacheKeys.notices);
       _noticesStreamController.add((club: _clubNotices, dept: _deptNotices));
+      ActivityService.log(
+        action: 'created',
+        module: 'notices',
+        entityTitle: notice.title,
+        entityId: newItem.id,
+        metadata: {'category': category},
+      );
     } catch (e) {
       debugPrint('Error inserting notice: $e');
       rethrow;
@@ -170,6 +184,13 @@ class NoticeService {
       
       CacheService.invalidate(CacheKeys.notices);
       fetchNotices(forceRefresh: true);
+      ActivityService.log(
+        action: 'updated',
+        module: 'notices',
+        entityTitle: notice.title,
+        entityId: notice.id,
+        metadata: {'category': category},
+      );
     } catch (e) {
       debugPrint('Error updating notice: $e');
       rethrow;
@@ -185,6 +206,12 @@ class NoticeService {
     await _client.from('notices').update({'is_pinned': isPinned}).eq('id', id);
     CacheService.invalidate(CacheKeys.notices);
     fetchNotices(forceRefresh: true);
+    ActivityService.log(
+      action: isPinned ? 'pinned' : 'unpinned',
+      module: 'notices',
+      entityTitle: 'Notice #$id',
+      entityId: id,
+    );
   }
 
   static Future<void> deleteNoticeFromDB(NoticeItem notice, String category) async {
@@ -209,6 +236,13 @@ class NoticeService {
       }
       CacheService.invalidate(CacheKeys.notices);
       _noticesStreamController.add((club: _clubNotices, dept: _deptNotices));
+      ActivityService.log(
+        action: 'deleted',
+        module: 'notices',
+        entityTitle: notice.title,
+        entityId: notice.id,
+        metadata: {'category': category},
+      );
     } catch (e) {
       debugPrint('Error deleting notice and image: $e');
       rethrow;
@@ -224,6 +258,12 @@ class NoticeService {
     await _client.from('notices').update({'is_approved': true}).eq('id', id);
     CacheService.invalidate(CacheKeys.notices);
     fetchNotices(forceRefresh: true);
+    ActivityService.log(
+      action: 'approved',
+      module: 'notices',
+      entityTitle: 'Notice #$id',
+      entityId: id,
+    );
   }
 
   static Future<void> toggleNoticeVisibility(String id, bool isVisible) async {
@@ -235,6 +275,12 @@ class NoticeService {
     await _client.from('notices').update({'is_visible': isVisible}).eq('id', id);
     CacheService.invalidate(CacheKeys.notices);
     fetchNotices(forceRefresh: true);
+    ActivityService.log(
+      action: isVisible ? 'published' : 'hidden',
+      module: 'notices',
+      entityTitle: 'Notice #$id',
+      entityId: id,
+    );
   }
 
   static RealtimeChannel? _noticeChannel;

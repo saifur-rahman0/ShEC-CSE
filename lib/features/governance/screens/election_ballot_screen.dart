@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ShEC_CSE/features/governance/models/election_model.dart';
+import 'package:flutter/services.dart';
 import 'package:ShEC_CSE/features/governance/services/governance_service.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
@@ -75,6 +76,7 @@ class _ElectionBallotScreenState extends State<ElectionBallotScreen> {
       });
 
       await GovernanceService.castElectionVotesBatch(votesData, candidateIds);
+      HapticFeedback.lightImpact();
       
       if (mounted) {
         SnackBarUtils.showSuccess(context, 'Your ballot has been securely cast!');

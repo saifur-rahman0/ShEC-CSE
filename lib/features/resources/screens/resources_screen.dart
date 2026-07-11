@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
+import '../../../backend/services/bookmark_service.dart';
+import 'package:flutter/services.dart';
 import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 import 'package:ShEC_CSE/features/permissions/models/committee_permission.dart';
+import '../../../core/widgets/skeleton_widget.dart';
 import '../models/resource_state.dart';
 import '../presentation/bloc/resource_bloc.dart';
 import '../presentation/bloc/resource_event.dart';
@@ -342,25 +345,6 @@ class _PdfsScreenState extends State<PdfsScreen> {
   void initState() {
     super.initState();
     context.read<ResourceBloc>().add(const FetchResourcesRequested());
-    _loadBookmarks();
-  }
-
-  Future<void> _loadBookmarks() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getStringList('resource_bookmarks') ?? [];
-    if (mounted) setState(() => _bookmarkedIds.addAll(saved));
-  }
-
-  Future<void> _toggleBookmark(String id) async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      if (_bookmarkedIds.contains(id)) {
-        _bookmarkedIds.remove(id);
-      } else {
-        _bookmarkedIds.add(id);
-      }
-    });
-    await prefs.setStringList('resource_bookmarks', _bookmarkedIds.toList());
   }
 
   void _showForm(BuildContext context, {ResourceItem? existingItem}) {
@@ -520,7 +504,7 @@ class _PdfsScreenState extends State<PdfsScreen> {
               if (ResourceService.resources.isNotEmpty) {
                 items = ResourceService.resources;
               } else {
-                return const Center(child: CircularProgressIndicator());
+                return const ListSkeletonWidget(itemCount: 8);
               }
             } else if (state is bloc_state.ResourceLoaded) {
               items = state.items;
@@ -644,24 +628,33 @@ class _PdfsScreenState extends State<PdfsScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           // Bookmark toggle
-                          IconButton(
-                            icon: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 250),
-                              child: Icon(
-                                _bookmarkedIds.contains(res.id)
-                                    ? Icons.favorite_rounded
-                                    : Icons.favorite_border_rounded,
-                                key: ValueKey(_bookmarkedIds.contains(res.id)),
-                                color: _bookmarkedIds.contains(res.id)
-                                    ? Colors.red
-                                    : colors.onSurfaceVariant,
-                                size: 20,
-                              ),
-                            ),
-                            onPressed: () => _toggleBookmark(res.id),
-                            tooltip: _bookmarkedIds.contains(res.id)
-                                ? 'Remove Bookmark'
-                                : 'Bookmark',
+                          ValueListenableBuilder<Set<String>>(
+                            valueListenable: BookmarkService.bookmarkedResourceIds,
+                            builder: (context, bookmarkedIds, _) {
+                              final isBookmarked = bookmarkedIds.contains(res.id);
+                              return IconButton(
+                                icon: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 250),
+                                  child: Icon(
+                                    isBookmarked
+                                        ? Icons.favorite_rounded
+                                        : Icons.favorite_border_rounded,
+                                    key: ValueKey(isBookmarked),
+                                    color: isBookmarked
+                                        ? Colors.red
+                                        : colors.onSurfaceVariant,
+                                    size: 20,
+                                  ),
+                                ),
+                                onPressed: () {
+                                  HapticFeedback.lightImpact();
+                                  BookmarkService.toggleResourceBookmark(res.id, isBookmarked);
+                                },
+                                tooltip: isBookmarked
+                                    ? 'Remove Bookmark'
+                                    : 'Bookmark',
+                              );
+                            },
                           ),
                           IconButton(
                             icon: Icon(Icons.open_in_new_rounded, color: widget.color),

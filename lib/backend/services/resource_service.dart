@@ -6,6 +6,7 @@ import '../../features/resources/models/resource_state.dart';
 import '../../core/services/cache_service.dart';
 import '../../core/services/database_helper.dart';
 import '../../core/services/connectivity_service.dart';
+import 'package:ShEC_CSE/backend/services/activity_service.dart';
 
 class ResourceService {
   static final SupabaseClient _client = Supabase.instance.client;
@@ -69,6 +70,12 @@ class ResourceService {
     _resources = List.from(_resources)..insert(0, newItem);
     _resourcesStreamController.add(_resources);
     CacheService.invalidate(CacheKeys.resources);
+    ActivityService.log(
+      action: 'uploaded',
+      module: 'resources',
+      entityTitle: item.name,
+      entityId: newItem.id,
+    );
   }
 
   static Future<void> updateResourceInDB(ResourceItem item) async {
@@ -86,6 +93,12 @@ class ResourceService {
     _resources = _resources.map((i) => i.id == item.id ? item : i).toList();
     _resourcesStreamController.add(_resources);
     CacheService.invalidate(CacheKeys.resources);
+    ActivityService.log(
+      action: 'updated',
+      module: 'resources',
+      entityTitle: item.name,
+      entityId: item.id,
+    );
   }
 
   static Future<void> deleteResourceFromDB(ResourceItem item) async {
@@ -102,5 +115,11 @@ class ResourceService {
     _resources = List.from(_resources)..removeWhere((i) => i.id == item.id);
     _resourcesStreamController.add(_resources);
     CacheService.invalidate(CacheKeys.resources);
+    ActivityService.log(
+      action: 'deleted',
+      module: 'resources',
+      entityTitle: item.name,
+      entityId: item.id,
+    );
   }
 }

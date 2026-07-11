@@ -7,6 +7,9 @@ import 'package:ShEC_CSE/features/permissions/models/committee_permission.dart';
 import 'package:ShEC_CSE/core/services/tour_service.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/guided_tour_overlay.dart';
 import '../models/job_state.dart';
+import '../../notices/models/notice_state.dart';
+import '../../../backend/services/bookmark_service.dart';
+import 'package:flutter/services.dart';
 import '../presentation/bloc/job_bloc.dart';
 import '../presentation/bloc/job_event.dart';
 import '../presentation/bloc/job_state.dart' as bloc_state;
@@ -14,6 +17,7 @@ import 'job_detail_screen.dart';
 import '../../../backend/services/job_service.dart';
 import 'package:intl/intl.dart';
 import '../../../core/utils/validation_rules.dart';
+import '../../../core/widgets/skeleton_widget.dart';
 
 class JobsScreen extends StatefulWidget {
   const JobsScreen({super.key});
@@ -311,7 +315,7 @@ class _JobsScreenState extends State<JobsScreen> {
                         if (JobService.jobItems.isNotEmpty) {
                           jobs = JobService.jobItems;
                         } else {
-                          return const Center(child: CircularProgressIndicator());
+                          return const ListSkeletonWidget(itemCount: 6);
                         }
                       } else if (state is bloc_state.JobLoaded) {
                         jobs = state.items;
@@ -390,148 +394,169 @@ class _JobsScreenState extends State<JobsScreen> {
     const iconColor = Colors.blue;
     const typeColor = Colors.teal;
 
-    return Card(
-      key: ValueKey(job.id),
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 0,
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colors.outline.withValues(alpha: 0.1)),
-      ),
-      child: InkWell(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => JobDetailScreen(job: job),
-            ),
-          );
-        },
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: iconColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Transform.translate(
+          offset: Offset(0, 16 * (1.0 - value)),
+          child: Opacity(opacity: value, child: child),
+        );
+      },
+      child: Card(
+        key: ValueKey(job.id),
+        margin: const EdgeInsets.only(bottom: 12),
+        elevation: 0,
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.outline.withValues(alpha: 0.1)),
+        ),
+        child: InkWell(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => JobDetailScreen(job: job)),
+            );
+          },
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: iconColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.work, color: iconColor, size: 28),
                     ),
-                    child: const Icon(Icons.work, color: iconColor, size: 28),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      job.role,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        job.role,
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                      ),
                                     ),
-                                  ),
-                                  if (!job.isApproved)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(4)),
-                                      child: const Text('PENDING', style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
-                                    ),
-                                ],
-                              ),
-                            ),
-                             IconButton(
-                               icon: Icon(
-                                 job.isStarred ? Icons.star : Icons.star_border,
-                                 color: job.isStarred ? Colors.amber : colors.onSurface.withValues(alpha: 0.3),
+                                    if (!job.isApproved)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.red.withValues(alpha: 0.1),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: const Text('PENDING', style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
+                                      ),
+                                  ],
                                 ),
-                               onPressed: () => _toggleStar(job),
-                               constraints: const BoxConstraints(),
-                               padding: EdgeInsets.zero,
-                             ),
-                           ],
-                         ),
-                         const SizedBox(height: 4),
-                         Text(
-                           job.company,
-                           style: TextStyle(color: colors.onSurface.withValues(alpha: 0.7), fontSize: 14, fontWeight: FontWeight.w500),
-                         ),
-                       ],
-                     ),
-                   ),
-                 ],
-               ),
-               const SizedBox(height: 16),
-               Row(
-                 children: [
-                   Icon(Icons.location_on, size: 14, color: colors.onSurface.withValues(alpha: 0.5)),
-                   const SizedBox(width: 4),
-                   Text(
-                     job.location,
-                     style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6), fontSize: 12),
-                   ),
-                 ],
-               ),
-               const SizedBox(height: 12),
-               Row(
-                 children: [
-                   Container(
-                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                     decoration: BoxDecoration(
-                       color: typeColor.withValues(alpha: 0.1),
-                       borderRadius: BorderRadius.circular(6),
-                       border: Border.all(color: typeColor.withValues(alpha: 0.3)),
-                     ),
-                     child: Text(
-                       job.jobType,
-                       style: TextStyle(color: typeColor, fontSize: 11, fontWeight: FontWeight.bold),
-                     ),
-                   ),
-                   const Spacer(),
-                   Icon(Icons.access_time, size: 12, color: colors.error.withValues(alpha: 0.8)),
-                   const SizedBox(width: 4),
-                   Text(
-                     'Deadline: ${job.deadline}',
-                     style: TextStyle(color: colors.error.withValues(alpha: 0.8), fontSize: 12, fontWeight: FontWeight.w500),
-                   ),
-                 ],
-               ),
-               if (isAdmin) ...[
-                 const Divider(height: 24, thickness: 0.5),
-                 Row(
-                   mainAxisAlignment: MainAxisAlignment.end,
-                   children: [
-                     Text(
-                       'Admin Actions',
-                       style: TextStyle(
-                         fontSize: 11,
-                         fontWeight: FontWeight.bold,
-                         color: colors.onSurface.withValues(alpha: 0.4),
-                         letterSpacing: 0.5,
-                       ),
-                     ),
-                     const Spacer(),
-                     _buildJobAdminMenu(context, job, profile),
-                   ],
-                 ),
-               ],
-             ],
-           ),
-         ),
-       ),
-     );
-   }
+                              ),
+                              ValueListenableBuilder<Set<String>>(
+                                valueListenable: BookmarkService.bookmarkedJobIds,
+                                builder: (context, bookmarkedIds, _) {
+                                  final isBookmarked = bookmarkedIds.contains(job.id);
+                                  return IconButton(
+                                    icon: Icon(
+                                      isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                                      color: isBookmarked ? colors.primary : colors.onSurface.withValues(alpha: 0.3),
+                                    ),
+                                    onPressed: () {
+                                      HapticFeedback.lightImpact();
+                                      BookmarkService.toggleJobBookmark(job.id, isBookmarked);
+                                    },
+                                    constraints: const BoxConstraints(),
+                                    padding: EdgeInsets.zero,
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            job.company,
+                            style: TextStyle(color: colors.onSurface.withValues(alpha: 0.7), fontSize: 14, fontWeight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Icon(Icons.location_on, size: 14, color: colors.onSurface.withValues(alpha: 0.5)),
+                    const SizedBox(width: 4),
+                    Text(
+                      job.location,
+                      style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6), fontSize: 12),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: typeColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: typeColor.withValues(alpha: 0.3)),
+                      ),
+                      child: Text(
+                        job.jobType,
+                        style: TextStyle(color: typeColor, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const Spacer(),
+                    Icon(Icons.access_time, size: 12, color: colors.error.withValues(alpha: 0.8)),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Deadline: ${job.deadline}',
+                      style: TextStyle(color: colors.error.withValues(alpha: 0.8), fontSize: 12, fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+                if (isAdmin) ...[
+                  const Divider(height: 24, thickness: 0.5),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text(
+                        'Admin Actions',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: colors.onSurface.withValues(alpha: 0.4),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const Spacer(),
+                      _buildJobAdminMenu(context, job, profile),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _buildJobAdminMenu(BuildContext context, JobItem job, ProfileData profile) {
     return Row(

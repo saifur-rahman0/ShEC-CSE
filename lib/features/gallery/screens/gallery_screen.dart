@@ -5,6 +5,7 @@ import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_backgro
 import 'package:image_picker/image_picker.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/core/services/image_processing_service.dart';
+import '../../../core/widgets/skeleton_widget.dart';
 import '../models/gallery_state.dart';
 import '../presentation/bloc/gallery_bloc.dart';
 import '../presentation/bloc/gallery_event.dart';
@@ -345,7 +346,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
           List<GalleryItem> visibleItems = [];
           if (state is GalleryLoading || state is GalleryInitial) {
-            return const Center(child: CircularProgressIndicator());
+            return const GridSkeletonWidget(itemCount: 6);
           } else if (state is GalleryError) {
             return Center(child: Text(state.message));
           } else if (state is GalleryLoaded) {

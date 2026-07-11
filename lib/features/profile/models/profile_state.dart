@@ -23,6 +23,8 @@ class ProfileData {
   final String designation;
   final bool isApproved;
   final bool isAlumni;
+  final int streakCount;
+  final DateTime? streakUpdated;
 
   ProfileData({
     this.id = '',
@@ -41,6 +43,8 @@ class ProfileData {
     this.designation = 'Student',
     this.isApproved = false,
     this.isAlumni = false,
+    this.streakCount = 0,
+    this.streakUpdated,
   });
 
   // Combined Identifier replacing the old class_id
@@ -65,6 +69,8 @@ class ProfileData {
     String? designation,
     bool? isApproved,
     bool? isAlumni,
+    int? streakCount,
+    DateTime? streakUpdated,
   }) {
     return ProfileData(
       id: id ?? this.id,
@@ -83,6 +89,8 @@ class ProfileData {
       designation: designation ?? this.designation,
       isApproved: isApproved ?? this.isApproved,
       isAlumni: isAlumni ?? this.isAlumni,
+      streakCount: streakCount ?? this.streakCount,
+      streakUpdated: streakUpdated ?? this.streakUpdated,
     );
   }
 
@@ -104,6 +112,8 @@ class ProfileData {
       'designation': designation,
       'is_approved': isApproved,
       'is_alumni': isAlumni,
+      'streak_count': streakCount,
+      'streak_updated': streakUpdated?.toIso8601String(),
     };
   }
 
@@ -132,6 +142,10 @@ class ProfileData {
       designation: json['designation'] ?? 'Student',
       isApproved: json['is_approved'] ?? false,
       isAlumni: json['is_alumni'] ?? false,
+      streakCount: json['streak_count'] as int? ?? 0,
+      streakUpdated: json['streak_updated'] != null 
+          ? DateTime.tryParse(json['streak_updated'] as String) 
+          : null,
     );
   }
 }
@@ -151,5 +165,6 @@ final ValueNotifier<ProfileData> currentProfile = ValueNotifier(
     designation: 'Student',
     isApproved: false,
     isAlumni: false,
+    streakCount: 0,
   ),
 );

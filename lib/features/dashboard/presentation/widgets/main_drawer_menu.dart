@@ -23,6 +23,7 @@ import 'package:ShEC_CSE/features/department/presentation/screens/teacher_contac
 import 'package:ShEC_CSE/features/club/screens/club_members_screen.dart';
 import 'package:ShEC_CSE/features/about/screens/contributors_screen.dart';
 import 'package:ShEC_CSE/features/alumni/screens/alumni_screen.dart';
+import 'package:ShEC_CSE/features/bookmarks/screens/bookmarks_screen.dart';
 import 'package:ShEC_CSE/features/accounting/presentation/screens/accounting_dashboard_screen.dart';
 import 'package:ShEC_CSE/features/dashboard/screens/aesthetics_settings_screen.dart';
 import 'package:ShEC_CSE/features/permissions/screens/committee_permissions_screen.dart';
@@ -30,6 +31,7 @@ import 'package:ShEC_CSE/features/dashboard/screens/feedback_screen.dart';
 import 'package:ShEC_CSE/features/dashboard/screens/feedback_list_screen.dart';
 import 'package:ShEC_CSE/features/certificates/screens/certificates_screen.dart';
 import 'package:ShEC_CSE/features/dashboard/screens/admin_analytics_screen.dart';
+import 'package:ShEC_CSE/features/activity_log/screens/activity_log_screen.dart';
 
 // ─── Custom Premium Interactive Tree Branch Painter ──────────────────────────
 
@@ -870,6 +872,16 @@ class _MainDrawerMenuState extends State<MainDrawerMenu> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // ── General ──────────────────────────────────
+                          _menuItem(
+                            context,
+                            controller,
+                            icon: Icons.bookmarks_outlined,
+                            title: 'My Bookmarks',
+                            destination: const BookmarksScreen(),
+                          ),
+                          const SizedBox(height: 8),
+
                           // ── Group 1: Academic Hub ──────────────────────────────────
                           DrawerAccordionGroup(
                             title: 'Academic Hub',
@@ -995,13 +1007,21 @@ class _MainDrawerMenuState extends State<MainDrawerMenu> {
                                     title: 'Certificates',
                                     destination: const CertificatesScreen(),
                                   ),
-                                  if (isCommitteeOrAdmin)
+                                  _menuItem(
+                                    context,
+                                    controller,
+                                    icon: Icons.shield_outlined,
+                                    title: 'Permissions',
+                                    destination: const CommitteePermissionsScreen(),
+                                  ),
+                                  if (profile.designation == 'President' ||
+                                      profile.designation == 'Vice President')
                                     _menuItem(
                                       context,
                                       controller,
-                                      icon: Icons.shield_outlined,
-                                      title: 'Permissions',
-                                      destination: const CommitteePermissionsScreen(),
+                                      icon: Icons.history_rounded,
+                                      title: 'Activity Log',
+                                      destination: const ActivityLogScreen(),
                                     ),
                                 ],
                               );

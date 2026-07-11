@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ShEC_CSE/backend/services/update_service.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/animated_profile_icon.dart';
+import 'package:ShEC_CSE/features/search/screens/global_search_screen.dart';
 
 import 'package:flutter/services.dart';
 
@@ -66,6 +67,13 @@ class MainAppBar extends StatelessWidget implements PreferredSizeWidget {
       ),
       centerTitle: true,
       actions: [
+        IconButton(
+          icon: const Icon(Icons.search),
+          tooltip: 'Global Search',
+          onPressed: () {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => const GlobalSearchScreen()));
+          },
+        ),
         ValueListenableBuilder<ProfileData>(
           valueListenable: currentProfile,
           builder: (context, profile, _) {

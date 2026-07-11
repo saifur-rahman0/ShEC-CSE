@@ -9,6 +9,7 @@ import '../../core/services/cache_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/services/database_helper.dart';
 import '../../core/services/connectivity_service.dart';
+import 'package:ShEC_CSE/backend/services/activity_service.dart';
 
 class GalleryService {
   static final SupabaseClient _client = Supabase.instance.client;
@@ -81,6 +82,12 @@ class GalleryService {
     _galleryItems = List.from(_galleryItems)..insert(0, newItem);
     _galleryStreamController.add(_galleryItems);
     CacheService.invalidate(CacheKeys.gallery);
+    ActivityService.log(
+      action: 'uploaded',
+      module: 'gallery',
+      entityTitle: item.title.isNotEmpty ? item.title : 'Gallery Media',
+      entityId: newItem.id,
+    );
   }
 
   static Future<void> updateGalleryItemInDB(GalleryItem item) async {
@@ -99,6 +106,12 @@ class GalleryService {
         
     CacheService.invalidate(CacheKeys.gallery);
     await fetchGalleryItems(forceRefresh: true);
+    ActivityService.log(
+      action: 'updated',
+      module: 'gallery',
+      entityTitle: item.title.isNotEmpty ? item.title : 'Gallery Media',
+      entityId: item.id,
+    );
   }
 
   static Future<void> approveGalleryItem(String id) async {
@@ -110,6 +123,12 @@ class GalleryService {
     await _client.from('gallery').update({'is_approved': true}).eq('id', id);
     CacheService.invalidate(CacheKeys.gallery);
     await fetchGalleryItems(forceRefresh: true);
+    ActivityService.log(
+      action: 'approved',
+      module: 'gallery',
+      entityTitle: 'Gallery Item #$id',
+      entityId: id,
+    );
   }
 
   static Future<void> toggleGalleryVisibility(String id, bool isVisible) async {
@@ -121,6 +140,12 @@ class GalleryService {
     await _client.from('gallery').update({'is_visible': isVisible}).eq('id', id);
     CacheService.invalidate(CacheKeys.gallery);
     await fetchGalleryItems(forceRefresh: true);
+    ActivityService.log(
+      action: isVisible ? 'published' : 'hidden',
+      module: 'gallery',
+      entityTitle: 'Gallery Item #$id',
+      entityId: id,
+    );
   }
 
   static Future<void> deleteGalleryItemFromDB(GalleryItem item) async {
@@ -147,6 +172,12 @@ class GalleryService {
       _galleryItems = List.from(_galleryItems)..removeWhere((i) => i.id == item.id);
       _galleryStreamController.add(_galleryItems);
       CacheService.invalidate(CacheKeys.gallery);
+      ActivityService.log(
+        action: 'deleted',
+        module: 'gallery',
+        entityTitle: item.title.isNotEmpty ? item.title : 'Gallery Media',
+        entityId: item.id,
+      );
     } catch (e) {
       debugPrint('Error deleting gallery item: $e');
       rethrow;

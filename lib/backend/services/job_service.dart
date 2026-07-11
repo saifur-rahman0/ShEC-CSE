@@ -8,6 +8,7 @@ import '../../core/services/cache_service.dart';
 import '../../core/services/database_helper.dart';
 import '../../core/services/connectivity_service.dart';
 import 'notification_service.dart';
+import 'activity_service.dart';
 
 class JobService {
   static final SupabaseClient _client = Supabase.instance.client;
@@ -81,6 +82,13 @@ class JobService {
     _jobItems = List.from(_jobItems)..insert(0, newJob);
     _jobsStreamController.add(_jobItems);
     CacheService.invalidate(CacheKeys.jobsRecommended);
+    ActivityService.log(
+      action: 'posted',
+      module: 'jobs',
+      entityTitle: job.role,
+      entityId: newJob.id,
+      metadata: {'company': job.company},
+    );
   }
 
   static Future<void> updateJobInDB(JobItem job) async {
@@ -99,6 +107,12 @@ class JobService {
         
     CacheService.invalidate(CacheKeys.jobsRecommended);
     await fetchJobs(forceRefresh: true);
+    ActivityService.log(
+      action: 'updated',
+      module: 'jobs',
+      entityTitle: job.role,
+      entityId: job.id,
+    );
   }
 
   static Future<void> approveJob(String id) async {
@@ -110,6 +124,12 @@ class JobService {
     await _client.from('jobs').update({'is_approved': true}).eq('id', id);
     CacheService.invalidate(CacheKeys.jobsRecommended);
     await fetchJobs(forceRefresh: true);
+    ActivityService.log(
+      action: 'approved',
+      module: 'jobs',
+      entityTitle: 'Job #$id',
+      entityId: id,
+    );
   }
 
   static Future<void> toggleJobVisibility(String id, bool isVisible) async {
@@ -137,6 +157,12 @@ class JobService {
     _jobItems = List.from(_jobItems)..removeWhere((job) => job.id == id);
     _jobsStreamController.add(_jobItems);
     CacheService.invalidate(CacheKeys.jobsRecommended);
+    ActivityService.log(
+      action: 'deleted',
+      module: 'jobs',
+      entityTitle: 'Job #$id',
+      entityId: id,
+    );
   }
 
   static RealtimeChannel? _jobChannel;

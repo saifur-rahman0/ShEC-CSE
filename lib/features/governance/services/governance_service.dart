@@ -4,6 +4,7 @@ import 'package:ShEC_CSE/features/governance/models/poll_model.dart';
 import 'package:ShEC_CSE/features/governance/models/election_model.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/backend/services/notification_service.dart';
+import 'package:ShEC_CSE/backend/services/activity_service.dart';
 
 class GovernanceService {
   static final SupabaseClient _client = Supabase.instance.client;
@@ -48,6 +49,14 @@ class GovernanceService {
 
       await _client.from('poll_options').insert(optionsData);
       
+      // Log the activity
+      await ActivityService.log(
+        action: 'created',
+        module: 'polls',
+        entityTitle: poll.title,
+        entityId: pollId,
+      );
+
       // Simulate Push Notification
       debugPrint('Simulating Push Notification: "New Poll: ${poll.title}" to channel: Polls');
     } catch (e) {
@@ -212,6 +221,14 @@ class GovernanceService {
         }
       }
       
+      // Log the activity
+      await ActivityService.log(
+        action: 'created',
+        module: 'elections',
+        entityTitle: election.title,
+        entityId: newElectionId,
+      );
+
       // Simulate Push Notification
       debugPrint('Simulating Push Notification: "New Election: ${election.title}" to channel: Elections');
     } catch (e) {

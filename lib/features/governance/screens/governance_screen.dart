@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:ShEC_CSE/features/governance/models/poll_model.dart';
 import 'package:ShEC_CSE/features/governance/models/election_model.dart';
@@ -9,6 +10,7 @@ import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
 import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
+import 'package:ShEC_CSE/core/widgets/reverse_countdown_widget.dart';
 
 // ─── Custom Premium Animated Result Chart ──────────────────────────────────────
 class VoteResultChart extends StatelessWidget {
@@ -1129,9 +1131,15 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                         label: Text(statusLabel, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 10)),
                         backgroundColor: statusColor,
                       ),
-                      if (poll.deadline != null)
+                      if (poll.deadline != null && isActive)
+                        ReverseCountdownWidget(
+                          targetDate: poll.deadline!,
+                          color: Colors.green,
+                          onFinished: () => _loadData(),
+                        )
+                      else if (poll.deadline != null && isClosed)
                         Text(
-                          'Ends: ${DateFormat('MM-dd HH:mm').format(poll.deadline!)}',
+                          'Ended: ${DateFormat('MM-dd HH:mm').format(poll.deadline!)}',
                           style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                     ],
@@ -1159,6 +1167,7 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                         onPressed: () async {
                           try {
                             await GovernanceService.castPollVote(poll.id, opt.id, currentProfile.value.id);
+                            HapticFeedback.lightImpact();
                             setState(() {
                               _votedPollIds.add(poll.id);
                               // Optimistically update count
@@ -1301,9 +1310,15 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                         label: Text(statusLabel, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 10)),
                         backgroundColor: statusColor,
                       ),
-                      if (el.nominationEnd != null)
+                      if (el.nominationEnd != null && isNominating)
+                        ReverseCountdownWidget(
+                          targetDate: el.nominationEnd!,
+                          color: Colors.orange,
+                          onFinished: () => _loadData(),
+                        )
+                      else if (el.votingEnd != null && (isUpcoming || isCompleted))
                         Text(
-                          'Deadline: ${DateFormat('MM-dd HH:mm').format(el.nominationEnd!)}',
+                          'Ends: ${DateFormat('MM-dd HH:mm').format(el.votingEnd!)}',
                           style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                     ],

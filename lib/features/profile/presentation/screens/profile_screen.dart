@@ -14,6 +14,7 @@ import 'package:ShEC_CSE/core/services/image_processing_service.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:ShEC_CSE/core/utils/validation_rules.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
+import 'package:ShEC_CSE/backend/services/activity_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -32,7 +33,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController _classRollController;
   late TextEditingController _phoneController;
   late TextEditingController _duRegController;
-  late TextEditingController _passwordController;
 
   String? _selectedSession;
   String? _selectedBatch;
@@ -40,7 +40,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _imageUrl;  
   File? _newImageFile; 
   bool _isSubmitting = false;
-  bool _showPassword = false;
 
   @override
   void initState() {
@@ -57,7 +56,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _selectedBatch = profile.batch.isNotEmpty ? profile.batch : null;
     _phoneController = TextEditingController(text: profile.phone);
     _duRegController = TextEditingController(text: profile.duRegNo);
-    _passwordController = TextEditingController();
     _imageUrl = profile.imagePath;
 
     _checkLostData();
@@ -71,7 +69,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (response.file != null) {
         if (!mounted) return;
         
-        // 1. Crop recovered image (Square ratio for profiles)
         final cropped = await ImageProcessingService.cropImage(
           context, 
           File(response.file!.path),
@@ -79,7 +76,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
         
         if (cropped != null) {
-          // 2. Compress and Convert to WebP
           final processed = await ImageProcessingService.processAndConvert(cropped);
           if (processed != null) {
             setState(() => _newImageFile = processed);
@@ -100,7 +96,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _classRollController.dispose();
     _phoneController.dispose();
     _duRegController.dispose();
-    _passwordController.dispose();
     super.dispose();
   }
 
@@ -111,15 +106,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (picked != null) {
         if (!mounted) return;
         
-        // 1. Crop Image
         final cropped = await ImageProcessingService.cropImage(
           context, 
           File(picked.path),
-          aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1), // Square for profiles
+          aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1), 
         );
         
         if (cropped != null) {
-          // 2. Compress and Convert to WebP
           final processed = await ImageProcessingService.processAndConvert(cropped);
           if (processed != null) {
             setState(() => _newImageFile = processed);
@@ -153,13 +146,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final profile = authState is AuthAuthenticated ? authState.profile : currentProfile.value;
       final isSuperuser = profile.designation == 'President' || profile.designation == 'Vice President';
 
-      // 1. Update Profile Metadata
       final updatedProfile = profile.copyWith(
         firstName: _firstNameController.text.trim(),
         lastName: _lastNameController.text.trim(),
         name: '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}',
         imagePath: finalImageUrl,
-        // Allow superusers to save these fields too
         universityId: isSuperuser ? _universityIdController.text.trim() : profile.universityId,
         classRoll: isSuperuser ? ValidationRules.formatClassRoll(_classRollController.text) : profile.classRoll,
         session: isSuperuser ? (_selectedSession ?? profile.session) : profile.session,
@@ -171,13 +162,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context.read<AuthBloc>().add(
         AuthProfileUpdateRequested(profile: updatedProfile),
       );
-
-      // 2. Update Password if provided
-      if (_passwordController.text.isNotEmpty) {
-        await Supabase.instance.client.auth.updateUser(
-          UserAttributes(password: _passwordController.text.trim()),
-        );
-      }
     } catch (e) {
       setState(() => _isSubmitting = false);
       if (mounted) {
@@ -194,6 +178,117 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return null;
   }
 
+  void _showChangePasswordDialog() {
+    final passwordCtrl = TextEditingController();
+    final confirmPasswordCtrl = TextEditingController();
+    bool showPassword = false;
+    final formKey = GlobalKey<FormState>();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return AlertDialog(
+            title: const Text('Change Password'),
+            content: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: passwordCtrl,
+                    obscureText: !showPassword,
+                    validator: (v) {
+                      if (v == null || v.isEmpty) return 'Please enter a new password';
+                      return ValidationRules.validatePassword(v, isSignup: true);
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'New Password',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        icon: Icon(showPassword ? Icons.visibility : Icons.visibility_off),
+                        onPressed: () => setModalState(() => showPassword = !showPassword),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: confirmPasswordCtrl,
+                    obscureText: !showPassword,
+                    validator: (v) {
+                      if (v != passwordCtrl.text) return 'Passwords do not match';
+                      return null;
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'Confirm Password',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
+                  try {
+                    await Supabase.instance.client.auth.updateUser(
+                      UserAttributes(password: passwordCtrl.text.trim()),
+                    );
+                    if (ctx.mounted) {
+                      Navigator.pop(ctx);
+                      SnackBarUtils.showSuccess(ctx, 'Password updated successfully!');
+                    }
+                  } catch (e) {
+                    if (ctx.mounted) {
+                      SnackBarUtils.showError(ctx, 'Failed to update password: $e');
+                    }
+                  }
+                },
+                child: const Text('Update'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCardSection({required String title, required IconData icon, required List<Widget> children}) {
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: Theme.of(context).colorScheme.primary),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -203,7 +298,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           elevation: 0,
-          title: const Text('Edit Profile'),
+          title: const Text('My Profile'),
         ),
         body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
@@ -211,7 +306,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             if (state is AuthAuthenticated) {
               setState(() => _isSubmitting = false);
               SnackBarUtils.showSuccess(context, 'Profile updated successfully!');
-              Navigator.pop(context);
             } else if (state is AuthError) {
               setState(() => _isSubmitting = false);
               SnackBarUtils.showError(context, state.message);
@@ -224,7 +318,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final isLoading = state is AuthLoading || _isSubmitting;
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.all(20.0),
             child: Form(
               key: _formKey,
               child: Column(
@@ -262,95 +356,156 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 32),
-
-                  _sectionLabel('Personal Information'),
-                  const SizedBox(height: 12),
-                  _buildTextField('First Name', _firstNameController, Icons.person),
-                  const SizedBox(height: 16),
-                  _buildTextField('Last Name', _lastNameController, Icons.person_outline),
-                  const SizedBox(height: 16),
-                  _buildTextField('Email (Read Only)', _emailController, Icons.email, readOnly: true),
-                  
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: !_showPassword,
-                    validator: (v) {
-                      if (v == null || v.isEmpty) return null;
-                      return ValidationRules.validatePassword(v, isSignup: true);
-                    },
-                    decoration: _inputDecoration('Change Password', Icons.lock).copyWith(
-                      suffixIcon: IconButton(
-                        icon: Icon(_showPassword ? Icons.visibility : Icons.visibility_off),
-                        tooltip: _showPassword ? 'Hide Password' : 'Show Password',
-                        onPressed: () => setState(() => _showPassword = !_showPassword),
-                      ),
-                      hintText: 'Leave empty to keep current',
+                  if (profile.role == UserRole.committeeMember || profile.role == UserRole.superUser) ...[
+                    FutureBuilder<int>(
+                      future: ActivityService.fetchUserContributionScore(profile.id),
+                      builder: (context, snapshot) {
+                        final score = snapshot.data ?? 0;
+                        return Card(
+                          color: colors.primaryContainer.withOpacity(0.15),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(color: colors.primary.withOpacity(0.2)),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.star_rounded, color: Colors.amber, size: 28),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Contribution Score',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: colors.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Based on your actions in the app',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: colors.onSurface.withOpacity(0.6),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  '$score',
+                                  style: TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.bold,
+                                    color: colors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  ),
-
-                  const SizedBox(height: 24),
-                  _sectionLabel(isSuperuser ? 'Academic Information' : 'Academic Information (Locked)'),
-                  const SizedBox(height: 12),
-                  _buildTextField('University ID', _universityIdController, Icons.badge, readOnly: !isSuperuser),
-                  const SizedBox(height: 16),
-                  _buildTextField('Class Roll', _classRollController, Icons.numbers, readOnly: !isSuperuser),
-                  const SizedBox(height: 16),
-                  
-                  if (isSuperuser) ...[
-                    Builder(builder: (context) {
-                      final generatedSessions = [for (var i = 2015; i <= 2026; i++) '${i}-${i + 1}'];
-                      if (_selectedSession != null && _selectedSession!.isNotEmpty && !generatedSessions.contains(_selectedSession)) {
-                        generatedSessions.add(_selectedSession!);
-                        generatedSessions.sort((a, b) => b.compareTo(a));
-                      }
-                      return DropdownButtonFormField<String>(
-                        value: _selectedSession,
-                        decoration: _inputDecoration('Session', Icons.date_range),
-                        validator: (v) => ValidationRules.validateRequired(v, 'Session'),
-                        items: generatedSessions.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-                        onChanged: (val) => setState(() => _selectedSession = val),
-                      );
-                    }),
                     const SizedBox(height: 16),
-                    Builder(builder: (context) {
-                      final generatedBatches = [for (var i = 1; i <= 10; i++) '$i'];
-                      if (_selectedBatch != null && _selectedBatch!.isNotEmpty && !generatedBatches.contains(_selectedBatch)) {
-                        generatedBatches.add(_selectedBatch!);
-                      }
-                      generatedBatches.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
-                      return DropdownButtonFormField<String>(
-                        value: _selectedBatch,
-                        decoration: _inputDecoration('Batch', Icons.group),
-                        validator: (v) => ValidationRules.validateRequired(v, 'Batch'),
-                        items: generatedBatches.map((s) => DropdownMenuItem(value: s, child: Text('Batch $s'))).toList(),
-                        onChanged: (val) => setState(() => _selectedBatch = val),
-                      );
-                    }),
-                  ]
-                  else ...[
-                    _buildTextField('Session', TextEditingController(text: _selectedSession), Icons.date_range, readOnly: true),
-                    const SizedBox(height: 16),
-                    _buildTextField('Batch', TextEditingController(text: _selectedBatch != null ? 'Batch $_selectedBatch' : ''), Icons.group, readOnly: true),
                   ],
-                  
+                  _buildCardSection(
+                    title: 'Personal Information',
+                    icon: Icons.person_outline,
+                    children: [
+                      _buildTextField('First Name', _firstNameController, Icons.person),
+                      const SizedBox(height: 16),
+                      _buildTextField('Last Name', _lastNameController, Icons.person_outline),
+                      const SizedBox(height: 16),
+                      _buildTextField('Email (Read Only)', _emailController, Icons.email, readOnly: true),
+                      const SizedBox(height: 16),
+                      _buildTextField('Phone', _phoneController, Icons.phone, readOnly: !isSuperuser),
+                    ],
+                  ),
                   const SizedBox(height: 16),
-                  
-                  _buildTextField('Phone', _phoneController, Icons.phone, readOnly: !isSuperuser),
-                  const SizedBox(height: 16),
-                  _buildTextField('DU Registration No.', _duRegController, Icons.app_registration, readOnly: !isSuperuser),
-                  
-                  if (!isSuperuser)
-                    const Padding(
-                       padding: EdgeInsets.only(top: 8.0),
-                       child: Text(
-                        'Contact admin to update academic details.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
-                      ),
-                    ),
 
-                  const SizedBox(height: 40),
+                  _buildCardSection(
+                    title: isSuperuser ? 'Academic Information' : 'Academic Information (Locked)',
+                    icon: Icons.school_outlined,
+                    children: [
+                      _buildTextField('University ID', _universityIdController, Icons.badge, readOnly: !isSuperuser),
+                      const SizedBox(height: 16),
+                      _buildTextField('Class Roll', _classRollController, Icons.numbers, readOnly: !isSuperuser),
+                      const SizedBox(height: 16),
+                      
+                      if (isSuperuser) ...[
+                        Builder(builder: (context) {
+                          final generatedSessions = [for (var i = 2015; i <= 2026; i++) '${i}-${i + 1}'];
+                          if (_selectedSession != null && _selectedSession!.isNotEmpty && !generatedSessions.contains(_selectedSession)) {
+                            generatedSessions.add(_selectedSession!);
+                            generatedSessions.sort((a, b) => b.compareTo(a));
+                          }
+                          return DropdownButtonFormField<String>(
+                            value: _selectedSession,
+                            decoration: _inputDecoration('Session', Icons.date_range),
+                            validator: (v) => ValidationRules.validateRequired(v, 'Session'),
+                            items: generatedSessions.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+                            onChanged: (val) => setState(() => _selectedSession = val),
+                          );
+                        }),
+                        const SizedBox(height: 16),
+                        Builder(builder: (context) {
+                          final generatedBatches = [for (var i = 1; i <= 10; i++) '$i'];
+                          if (_selectedBatch != null && _selectedBatch!.isNotEmpty && !generatedBatches.contains(_selectedBatch)) {
+                            generatedBatches.add(_selectedBatch!);
+                          }
+                          generatedBatches.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
+                          return DropdownButtonFormField<String>(
+                            value: _selectedBatch,
+                            decoration: _inputDecoration('Batch', Icons.group),
+                            validator: (v) => ValidationRules.validateRequired(v, 'Batch'),
+                            items: generatedBatches.map((s) => DropdownMenuItem(value: s, child: Text('Batch $s'))).toList(),
+                            onChanged: (val) => setState(() => _selectedBatch = val),
+                          );
+                        }),
+                      ]
+                      else ...[
+                        _buildTextField('Session', TextEditingController(text: _selectedSession), Icons.date_range, readOnly: true),
+                        const SizedBox(height: 16),
+                        _buildTextField('Batch', TextEditingController(text: _selectedBatch != null ? 'Batch $_selectedBatch' : ''), Icons.group, readOnly: true),
+                      ],
+                      
+                      const SizedBox(height: 16),
+                      _buildTextField('DU Registration No.', _duRegController, Icons.app_registration, readOnly: !isSuperuser),
+                      
+                      if (!isSuperuser)
+                        const Padding(
+                           padding: EdgeInsets.only(top: 12.0),
+                           child: Text(
+                            'Contact admin to update academic details.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
+                          ),
+                        ),
+                    ]
+                  ),
+                  const SizedBox(height: 16),
+                  
+                  _buildCardSection(
+                    title: 'Security',
+                    icon: Icons.security,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _showChangePasswordDialog,
+                        icon: const Icon(Icons.lock_reset),
+                        label: const Text('Change Password'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          side: BorderSide(color: colors.primary),
+                        ),
+                      ),
+                    ],
+                  ),
+                  
+                  const SizedBox(height: 32),
 
                   ElevatedButton(
                     onPressed: isLoading ? null : _saveProfile,
@@ -375,18 +530,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ),
   );
 }
-
-  Widget _sectionLabel(String text) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontWeight: FontWeight.bold,
-        fontSize: 13,
-        color: Theme.of(context).colorScheme.primary,
-        letterSpacing: 0.5,
-      ),
-    );
-  }
 
   InputDecoration _inputDecoration(String label, IconData icon, {bool readOnly = false}) {
     final colors = Theme.of(context).colorScheme;

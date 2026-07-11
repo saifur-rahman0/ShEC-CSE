@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:ShEC_CSE/backend/services/analytics_service.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
+import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
+import 'package:ShEC_CSE/backend/services/activity_service.dart';
 
 class AdminAnalyticsScreen extends StatefulWidget {
   const AdminAnalyticsScreen({super.key});
@@ -11,6 +13,7 @@ class AdminAnalyticsScreen extends StatefulWidget {
 
 class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
   AnalyticsData? _data;
+  List<Map<String, dynamic>> _leaderboard = [];
   bool _isLoading = true;
   bool _isExporting = false;
 
@@ -24,9 +27,11 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
     setState(() => _isLoading = true);
     try {
       final data = await AnalyticsService.fetchDashboardAnalytics();
+      final leaderboard = await ActivityService.fetchLeaderboard();
       if (mounted) {
         setState(() {
           _data = data;
+          _leaderboard = leaderboard;
         });
       }
     } catch (e) {
@@ -80,57 +85,153 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                     ),
           ],
         ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : _data == null
-                ? const Center(child: Text('Failed to load analytics'))
-                : RefreshIndicator(
-                    onRefresh: _fetchData,
-                    child: ListView(
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        _buildStatCard(
-                          colors,
-                          title: 'Total Active Members',
-                          value: _data!.totalUsers.toString(),
-                          icon: Icons.people_alt_rounded,
-                          color: Colors.blue,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildStatCard(
-                          colors,
-                          title: 'Total Alumni',
-                          value: _data!.totalAlumni.toString(),
-                          icon: Icons.school_rounded,
-                          color: Colors.teal,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildStatCard(
-                          colors,
-                          title: 'Certificates Issued',
-                          value: _data!.totalCertificates.toString(),
-                          icon: Icons.workspace_premium_rounded,
-                          color: Colors.amber.shade700,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildStatCard(
-                          colors,
-                          title: 'Open Feedback / Bugs',
-                          value: '${_data!.openFeedback} / ${_data!.totalFeedback}',
-                          icon: Icons.bug_report_rounded,
-                          color: Colors.redAccent,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildStatCard(
-                          colors,
-                          title: 'Active Notices',
-                          value: _data!.activeNotices.toString(),
-                          icon: Icons.campaign_rounded,
-                          color: Colors.purple,
-                        ),
-                      ],
+        body: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          child: _isLoading
+              ? const Center(key: ValueKey('loading'), child: CircularProgressIndicator())
+              : _data == null
+                  ? const Center(key: ValueKey('error'), child: Text('Failed to load analytics'))
+                  : RefreshIndicator(
+                      key: const ValueKey('content'),
+                      onRefresh: _fetchData,
+                      child: ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          _buildStatCard(
+                            colors,
+                            title: 'Total Active Members',
+                            value: _data!.totalUsers.toString(),
+                            icon: Icons.people_alt_rounded,
+                            color: Colors.blue,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildStatCard(
+                            colors,
+                            title: 'Total Alumni',
+                            value: _data!.totalAlumni.toString(),
+                            icon: Icons.school_rounded,
+                            color: Colors.teal,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildStatCard(
+                            colors,
+                            title: 'Certificates Issued',
+                            value: _data!.totalCertificates.toString(),
+                            icon: Icons.workspace_premium_rounded,
+                            color: Colors.amber.shade700,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildStatCard(
+                            colors,
+                            title: 'Open Feedback / Bugs',
+                            value: '${_data!.openFeedback} / ${_data!.totalFeedback}',
+                            icon: Icons.bug_report_rounded,
+                            color: Colors.redAccent,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildStatCard(
+                            colors,
+                            title: 'Active Notices',
+                            value: _data!.activeNotices.toString(),
+                            icon: Icons.campaign_rounded,
+                            color: Colors.purple,
+                          ),
+                          if (currentProfile.value.designation == 'President' ||
+                              currentProfile.value.designation == 'Vice President' ||
+                              currentProfile.value.role == UserRole.superUser) ...[
+                            const SizedBox(height: 24),
+                            _buildLeaderboardSection(colors),
+                          ],
+                        ],
+                      ),
+                    ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLeaderboardSection(ColorScheme colors) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outline.withValues(alpha: 0.1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.leaderboard_rounded, color: Colors.amber.shade700, size: 24),
+              const SizedBox(width: 8),
+              Text(
+                'Committee Leaderboard',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: colors.onSurface,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (_leaderboard.isEmpty)
+            const Text(
+              'No contribution data recorded yet.',
+              style: TextStyle(fontStyle: FontStyle.italic, color: Colors.grey),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _leaderboard.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final user = _leaderboard[index];
+                final name = user['name'] as String;
+                final designation = user['designation'] as String;
+                final score = user['score'] as int;
+                
+                // Show medals for top 3
+                Widget rankIcon;
+                if (index == 0) {
+                  rankIcon = const Icon(Icons.emoji_events, color: Colors.amber);
+                } else if (index == 1) {
+                  rankIcon = const Icon(Icons.emoji_events, color: Colors.grey);
+                } else if (index == 2) {
+                  rankIcon = const Icon(Icons.emoji_events, color: Colors.brown);
+                } else {
+                  rankIcon = CircleAvatar(
+                    radius: 12,
+                    backgroundColor: colors.primaryContainer,
+                    child: Text('${index + 1}', style: TextStyle(fontSize: 10, color: colors.onPrimaryContainer, fontWeight: FontWeight.bold)),
+                  );
+                }
+
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: rankIcon,
+                  title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text(designation, style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.6))),
+                  trailing: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '$score pts',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: colors.primary,
+                      ),
                     ),
                   ),
+                );
+              },
+            ),
+        ],
       ),
     );
   }

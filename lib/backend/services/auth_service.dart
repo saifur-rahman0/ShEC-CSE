@@ -7,6 +7,7 @@ import '../../core/services/database_helper.dart';
 import '../../core/services/connectivity_service.dart';
 import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
 import 'notification_service.dart';
+import 'bookmark_service.dart';
 
 class AuthService {
   static final SupabaseClient _client = Supabase.instance.client;
@@ -152,6 +153,42 @@ class AuthService {
         default: parsedRole = UserRole.student; break;
       }
 
+      // --- Streak Logic ---
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      int streakCount = data['streak_count'] as int? ?? 0;
+      final String? streakUpdatedStr = data['streak_updated'];
+      DateTime? streakUpdated = streakUpdatedStr != null ? DateTime.tryParse(streakUpdatedStr)?.toLocal() : null;
+      
+      bool needsStreakUpdate = false;
+      if (streakUpdated != null) {
+        final lastDay = DateTime(streakUpdated.year, streakUpdated.month, streakUpdated.day);
+        final difference = today.difference(lastDay).inDays;
+        if (difference == 1) {
+          streakCount++;
+          streakUpdated = now;
+          needsStreakUpdate = true;
+        } else if (difference > 1) {
+          streakCount = 1;
+          streakUpdated = now;
+          needsStreakUpdate = true;
+        }
+      } else {
+        streakCount = 1;
+        streakUpdated = now;
+        needsStreakUpdate = true;
+      }
+
+      if (needsStreakUpdate) {
+        try {
+          await _client.from('profiles').update({
+            'streak_count': streakCount,
+            'streak_updated': streakUpdated.toUtc().toIso8601String(),
+            'last_seen': now.toUtc().toIso8601String(),
+          }).eq('id', user.id);
+        } catch (_) {}
+      }
+
       final profile = ProfileData(
         id: data['id'],
         firstName: data['first_name'] ?? '',
@@ -169,10 +206,13 @@ class AuthService {
         designation: data['designation'] ?? 'Student',
         isApproved: data['is_approved'] ?? false,
         isAlumni: data['is_alumni'] ?? false,
+        streakCount: streakCount,
+        streakUpdated: streakUpdated,
       );
 
       currentProfile.value = profile;
       await PermissionsService.loadCurrentPermissions(profile);
+      await BookmarkService.loadAllBookmarks();
 
       // Cache this profile string in SQLite
       await DatabaseHelper.instance.saveCache(
