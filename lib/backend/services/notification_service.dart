@@ -12,6 +12,7 @@ import 'package:ShEC_CSE/features/notices/screens/notice_detail_screen.dart';
 import 'package:ShEC_CSE/features/jobs/screens/job_detail_screen.dart';
 import 'package:ShEC_CSE/features/jobs/screens/jobs_screen.dart';
 import 'package:ShEC_CSE/features/certificates/screens/certificates_screen.dart';
+import 'package:ShEC_CSE/backend/services/update_service.dart';
 
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
@@ -177,6 +178,13 @@ class NotificationService {
           builder: (_) => const CertificatesScreen(),
         ),
       );
+    } else if (table == 'app_updates') {
+      final downloadUrl = data['download_url']?.toString();
+      if (downloadUrl != null && downloadUrl.isNotEmpty) {
+        UpdateService.instance.triggerUpdate();
+      } else {
+        UpdateService.instance.checkForUpdates();
+      }
     }
   }
 
