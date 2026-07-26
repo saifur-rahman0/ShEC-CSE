@@ -29,51 +29,71 @@ class _SplashScreenState extends State<SplashScreen> {
     _startExitTimer();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Precache GIF to eliminate frame drop / lag during initial decode
+    precacheImage(
+      const AssetImage('assets/branding/SEC CPC animated logo.gif'),
+      context,
+    );
+  }
+
   Future<void> _startExitTimer() async {
-    // 1. Wait for the GIF to play out
-    await Future.delayed(const Duration(milliseconds: 3000));
+    // 1. Pre-fetch profile/permissions asynchronously with tight timeout so slow network never hangs app launch
+    final profileFetch = () async {
+      if (widget.isLoggedIn && currentProfile.value.id.isEmpty) {
+        try {
+          await AuthService.fetchCurrentUserProfile()
+              .timeout(const Duration(milliseconds: 1200));
+        } catch (e) {
+          debugPrint('Splash profile fetch error/timeout: $e');
+        }
+      } else if (widget.isLoggedIn && currentProfile.value.id.isNotEmpty) {
+        try {
+          await PermissionsService.loadCurrentPermissions(currentProfile.value)
+              .timeout(const Duration(milliseconds: 1200));
+        } catch (e) {
+          debugPrint('Splash permissions fetch error/timeout: $e');
+        }
+      }
+    }();
+
+    final onboardingCheck = OnboardingScreen.hasCompleted();
+
+    // 2. Smooth 1600ms GIF display timer
+    await Future.delayed(const Duration(milliseconds: 1600));
+
+    // Ensure async tasks complete or fallback cleanly without hanging
+    final results = await Future.wait([
+      profileFetch,
+      onboardingCheck,
+    ]).timeout(
+      const Duration(milliseconds: 300),
+      onTimeout: () => [null, true],
+    );
+
+    final bool onboardingDone = (results[1] as bool?) ?? true;
 
     if (!mounted) return;
 
-    // 2. If logged in, ensure profile is fetched before moving on
-    if (widget.isLoggedIn && currentProfile.value.id.isEmpty) {
-      try {
-        await AuthService.fetchCurrentUserProfile();
-      } catch (e) {
-        debugPrint('Splash profile fetch error: $e');
-      }
-    } else if (widget.isLoggedIn && currentProfile.value.id.isNotEmpty) {
-      try {
-        await PermissionsService.loadCurrentPermissions(currentProfile.value);
-      } catch (e) {
-        debugPrint('Splash permissions fetch error: $e');
-      }
-    }
-
-    // 2. Start fading out the GIF and Text
+    // 3. Fast 150ms fade out
     setState(() {
       _isExiting = true;
     });
 
-    // ── 🆕 FIXED TIMING ──
-    // Wait exactly 800ms. This matches the duration of the text's
-    // AnimatedOpacity and AnimatedSlide so it fully vanishes before the next screen!
-    await Future.delayed(const Duration(milliseconds: 800));
+    await Future.delayed(const Duration(milliseconds: 150));
 
-    _navigateToNext();
+    _navigateToNext(onboardingDone);
   }
 
-  Future<void> _navigateToNext() async {
-    if (!mounted) return;
-
-    // Check if onboarding has ever been completed (cleared on re-install)
-      final onboardingDone = await OnboardingScreen.hasCompleted();
+  Future<void> _navigateToNext(bool onboardingDone) async {
     if (!mounted) return;
 
     if (!onboardingDone) {
       // Show onboarding wizard on fresh install / re-install
       Navigator.of(context).pushReplacement(PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 800),
+        transitionDuration: const Duration(milliseconds: 250),
         pageBuilder: (_, anim, __) =>
             OnboardingScreen(isLoggedIn: widget.isLoggedIn),
         transitionsBuilder: (_, anim, __, child) => FadeTransition(
@@ -95,10 +115,10 @@ class _SplashScreenState extends State<SplashScreen> {
       nextScreen = const AuthAnimatedScreen();
     }
 
-    // Premium Cross-Fade to App
+    // Fast & Smooth Cross-Fade to App
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 1000),
+        transitionDuration: const Duration(milliseconds: 250),
         pageBuilder: (context, animation, secondaryAnimation) => nextScreen,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(
@@ -110,43 +130,25 @@ class _SplashScreenState extends State<SplashScreen> {
     );
   }
 
-  double _getGifSize(GifSize size) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    switch (size) {
-      case GifSize.small:
-        return screenWidth * 0.4;
-      case GifSize.large:
-        return screenWidth * 0.8;
-      case GifSize.medium:
-        return screenWidth * 0.6;
-      case GifSize.custom:
-      default:
-        return 350.0;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final double currentSize = _getGifSize(GifSize.custom);
-
     return Scaffold(
-      backgroundColor: Colors.black, // Matching your original provided code exactly
-      body: Stack(
-        children: [
-          // ── CENTER ANIMATED GIF ──
-          Center(
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 500),
-              opacity: _isExiting ? 0.0 : 1.0,
+      backgroundColor: const Color(0xFFFFFFFF), // Seamless background matching 740x464 GIF
+      body: SizedBox.expand(
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 150),
+          opacity: _isExiting ? 0.0 : 1.0,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 740 / 464, // Native 740x464 GIF dimensions ratio
               child: Image.asset(
-                'assets/branding/splash.gif',
-                width: currentSize,
-                height: currentSize,
+                'assets/branding/SEC CPC animated logo.gif',
+                width: double.infinity,
                 fit: BoxFit.contain,
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
