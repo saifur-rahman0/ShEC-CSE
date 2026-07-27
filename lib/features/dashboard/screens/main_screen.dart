@@ -59,6 +59,9 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
     ];
     // Initialize Notification Service
     NotificationService.initialize();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService.consumePendingNotification();
+    });
     // Initialize Real-time subscriptions
     NoticeService.subscribeToNotices();
     JobService.subscribeToJobs();

@@ -18,6 +18,19 @@ class NotificationService {
   static final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
 
+  static Map<String, dynamic>? _pendingNotificationData;
+
+  static void consumePendingNotification() {
+    if (_pendingNotificationData != null) {
+      final data = Map<String, dynamic>.from(_pendingNotificationData!);
+      _pendingNotificationData = null;
+      debugPrint('Consuming pending notification deep link payload: $data');
+      Future.delayed(const Duration(milliseconds: 300), () {
+        _handleNotificationClick(data);
+      });
+    }
+  }
+
   static final ValueNotifier<Map<String, int>> unreadCounts = ValueNotifier({
     'notices': 0,
     'jobs': 0,
@@ -46,7 +59,7 @@ class NotificationService {
       settings: initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
         final payload = response.payload;
-        if (payload != null) {
+        if (payload != null && payload.isNotEmpty) {
           try {
             final data = jsonDecode(payload) as Map<String, dynamic>;
             _handleNotificationClick(data);
@@ -63,14 +76,24 @@ class NotificationService {
             AndroidFlutterLocalNotificationsPlugin>()
         ?.requestNotificationsPermission();
 
+    // Check launch notification details for app opened via local notification
+    try {
+      final launchDetails = await _notificationsPlugin.getNotificationAppLaunchDetails();
+      if (launchDetails?.didNotificationLaunchApp ?? false) {
+        final payload = launchDetails?.notificationResponse?.payload;
+        if (payload != null && payload.isNotEmpty) {
+          _pendingNotificationData = jsonDecode(payload) as Map<String, dynamic>;
+        }
+      }
+    } catch (e) {
+      debugPrint('Error checking notification app launch details: $e');
+    }
+
     // Firebase Messaging Listeners
     // Foreground message handler
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      debugPrint('Got a message in the foreground!');
-      debugPrint('Message data: ${message.data}');
-
+      debugPrint('Got a message in the foreground! Data: ${message.data}');
       if (message.notification != null) {
-        debugPrint('Message also contained a notification: ${message.notification?.title}');
         showNotification(
           id: message.notification.hashCode,
           title: message.notification?.title ?? 'Notification',
@@ -89,12 +112,9 @@ class NotificationService {
     // Terminated state click handler (app was completely terminated)
     FirebaseMessaging.instance.getInitialMessage().then((RemoteMessage? message) {
       if (message != null) {
-        debugPrint('FCM Notification clicked and launched app from terminated state: ${message.data}');
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          Future.delayed(const Duration(milliseconds: 500), () {
-            _handleNotificationClick(message.data);
-          });
-        });
+        debugPrint('FCM Notification clicked from terminated state: ${message.data}');
+        _pendingNotificationData = message.data;
+        consumePendingNotification();
       }
     });
 
@@ -120,7 +140,17 @@ class NotificationService {
 
   static void _handleNotificationClick(Map<String, dynamic> data) {
     debugPrint('Handling notification click with data: $data');
-    final table = data['table']?.toString();
+    if (data.isEmpty) return;
+
+    final context = navigatorKey.currentState?.context;
+    if (context == null) {
+      debugPrint('Navigator state context is null. Queuing deep link retry in 500ms...');
+      _pendingNotificationData = data;
+      Future.delayed(const Duration(milliseconds: 500), () {
+        consumePendingNotification();
+      });
+      return;
+    }
     final id = data['id']?.toString();
     final roomId = data['room_id']?.toString();
 
