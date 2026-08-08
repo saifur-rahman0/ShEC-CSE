@@ -1,4 +1,4 @@
-# 🏛️ ShEC CSE (Sheikh Hasina Engineering College - Computer Science & Engineering) Mobile App
+# 🏛️ ShEC CSE (Shyamoli Engineering College - Computer Science & Engineering) Mobile App
 
 An advanced, feature-rich Flutter application designed specifically for the **Sheikh Hasina Engineering College (ShEC) Computer Science & Engineering (CSE)** department. This app streamlines campus communication, academic progress tracking, career navigation, real-time messaging, financial management, and official department procedures in one high-performance, beautiful mobile application.
 
