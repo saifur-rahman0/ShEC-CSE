@@ -39,6 +39,16 @@ jobs:
       - name: Create .env File
         run: |
           echo "${{ secrets.ENV_FILE }}" > .env
+          # Extract Supabase config if present in .env
+          if [ -z "${{ secrets.SUPABASE_SECRET_KEY }}" ] && [ -z "${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" ]; then
+            EXTRACTED_KEY=$(grep -E '^(SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env | head -n 1 | cut -d '=' -f2-)
+            if [ -n "$EXTRACTED_KEY" ]; then
+              echo "FOUND_SUPABASE_KEY=$EXTRACTED_KEY" >> $GITHUB_ENV
+            fi
+          fi
+          # Security: Strip secret key from .env so it NEVER gets bundled inside client APK assets
+          sed -i '/^SUPABASE_SECRET_KEY=/d' .env
+          sed -i '/^SUPABASE_SERVICE_ROLE_KEY=/d' .env
 
       - name: Install Dependencies
         run: flutter pub get
@@ -65,12 +75,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Notify App of New Release (Supabase Sync)
-        if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://uwysmihmfdoftvsvyqad.supabase.co' }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY || env.FOUND_SUPABASE_KEY }}
           TAG_NAME: ${{ github.event.inputs.tag_name || github.ref_name }}
           REPO: ${{ github.repository }}
+        if: ${{ env.SUPABASE_SECRET_KEY != '' }}
         run: |
           # Strip leading 'v' if present (e.g., v1.0.0 -> 1.0.0)
           CLEAN_VERSION="${TAG_NAME#v}"
@@ -81,8 +91,8 @@ jobs:
           echo "Download URL: ${DOWNLOAD_URL}"
 
           curl -f -s -X POST "${SUPABASE_URL}/rest/v1/app_updates" \
-            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "apikey: ${SUPABASE_SECRET_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SECRET_KEY}" \
             -H "Content-Type: application/json" \
             -H "Prefer: return=minimal" \
             -d "{
