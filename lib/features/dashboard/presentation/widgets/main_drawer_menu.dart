@@ -803,7 +803,7 @@ class MainDrawerMenu extends StatefulWidget {
   static Widget _buildGitHubButton(ColorScheme colors) {
     return OutlinedButton.icon(
       onPressed: () async {
-        final Uri uri = Uri.parse('https://github.com/ImranHasan13421/ShEC-CSE');
+        final Uri uri = Uri.parse('https://github.com/saifur-rahman0/ShEC-CSE/releases');
         try {
           if (await canLaunchUrl(uri)) {
             await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -813,7 +813,7 @@ class MainDrawerMenu extends StatefulWidget {
         }
       },
       icon: const Icon(Icons.code, size: 16),
-      label: const Text('View on GitHub', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+      label: const Text('View Releases on GitHub', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
       style: OutlinedButton.styleFrom(
         foregroundColor: colors.onSurface.withValues(alpha: 0.6),
         side: BorderSide(color: colors.onSurface.withValues(alpha: 0.15)),
