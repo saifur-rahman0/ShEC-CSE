@@ -51,6 +51,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk ShEC-CSE-release.apk
 
       - name: Create GitHub Release & Upload APK
+        id: create_release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
@@ -62,4 +63,34 @@ jobs:
             ShEC-CSE-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Notify App of New Release (Supabase Sync)
+        if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TAG_NAME: ${{ github.event.inputs.tag_name || github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Strip leading 'v' if present (e.g., v1.0.0 -> 1.0.0)
+          CLEAN_VERSION="${TAG_NAME#v}"
+          BUILD_NUMBER="${{ github.run_number }}"
+          DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG_NAME}/ShEC-CSE-release.apk"
+
+          echo "Registering update in Supabase: v${CLEAN_VERSION} (Build ${BUILD_NUMBER})"
+          echo "Download URL: ${DOWNLOAD_URL}"
+
+          curl -f -s -X POST "${SUPABASE_URL}/rest/v1/app_updates" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: return=minimal" \
+            -d "{
+              \"version\": \"${CLEAN_VERSION}\",
+              \"build_number\": ${BUILD_NUMBER},
+              \"download_url\": \"${DOWNLOAD_URL}\",
+              \"release_notes\": \"Automatically released via GitHub Actions for ${TAG_NAME}\",
+              \"is_major\": false
+            }"
+          echo "Successfully notified Supabase! Active apps will receive the update instantly."
 
