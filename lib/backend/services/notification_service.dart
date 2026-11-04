@@ -151,14 +151,10 @@ class NotificationService {
       });
       return;
     }
+
+    final table = data['table']?.toString();
     final id = data['id']?.toString();
     final roomId = data['room_id']?.toString();
-
-    final context = navigatorKey.currentState?.context;
-    if (context == null) {
-      debugPrint('Navigator state context is null. Skipping navigation.');
-      return;
-    }
 
     if (table == 'messages') {
       if (roomId != null && roomId.isNotEmpty) {

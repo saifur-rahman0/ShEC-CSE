@@ -11,7 +11,7 @@
         <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
         
     <application
-        android:label="ShEC CSE"
+        android:label="SEC CSE"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:requestLegacyExternalStorage="true">
