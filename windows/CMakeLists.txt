@@ -1,6 +1,8 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 project(shec_cse LANGUAGES CXX)
+
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.

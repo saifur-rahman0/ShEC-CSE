@@ -224,7 +224,7 @@ class NotificationService {
     const AndroidNotificationDetails androidPlatformChannelSpecifics =
         AndroidNotificationDetails(
       'shec_cse_channel',
-      'ShEC CSE Notifications',
+      'ShEC CPC Notifications',
       importance: Importance.max,
       priority: Priority.high,
     );

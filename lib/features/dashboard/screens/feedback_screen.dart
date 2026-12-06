@@ -72,7 +72,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           ],
         ),
         content: Text(
-          'Your feedback has been submitted successfully. We appreciate your valuable suggestions to improve ShEC CSE App!',
+          'Your feedback has been submitted successfully. We appreciate your valuable suggestions to improve ShEC CPC App!',
           style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.4),
         ),
         actions: [
@@ -128,7 +128,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Your thoughts and suggestions help us make ShEC CSE App better for everyone.',
+                      'Your thoughts and suggestions help us make ShEC CPC App better for everyone.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,

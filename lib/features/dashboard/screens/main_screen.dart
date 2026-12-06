@@ -153,7 +153,7 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
       case 3:
         return 'Contests';
       default:
-        return 'ShEC CSE';
+        return 'ShEC CPC';
     }
   }
 
@@ -184,7 +184,7 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
                     colors: colors,
                     drawerKey: _drawerKey,
                     profileKey: _profileKey,
-                    title: _currentIndex == 0 ? 'ShEC CSE' : _getAppBarTitle(_currentIndex),
+                    title: _currentIndex == 0 ? 'ShEC CPC' : _getAppBarTitle(_currentIndex),
                   ),
                   body: IndexedStack(
                     index: _currentIndex,

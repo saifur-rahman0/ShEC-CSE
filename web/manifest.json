@@ -1,6 +1,6 @@
 {
-    "name": "shec_cse",
-    "short_name": "shec_cse",
+    "name": "ShEC CPC",
+    "short_name": "ShEC CPC",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

@@ -163,7 +163,7 @@ class ShEcCseApp extends StatelessWidget {
         final themeService = ThemeService.instance;
         return MaterialApp(
           navigatorKey: navigatorKey,
-          title: 'ShEC CSE',
+          title: 'ShEC CPC',
           debugShowCheckedModeBanner: false,
           themeMode: themeService.sdkThemeMode,
           theme: themeService.getThemeData(false),
