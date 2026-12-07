@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:ShEC_CSE/main.dart'; // for navigatorKey
 import 'package:ShEC_CSE/features/dashboard/screens/main_screen.dart'; // for HomeLayout
@@ -38,7 +39,54 @@ class NotificationService {
     'messenger': 0,
   });
 
+  static const List<String> categories = [
+    'notices',
+    'jobs',
+    'contests',
+    'messenger',
+    'app_updates',
+  ];
+
+  static final ValueNotifier<Map<String, bool>> categoryPreferences = ValueNotifier({
+    'notices': true,
+    'jobs': true,
+    'contests': true,
+    'messenger': true,
+    'app_updates': true,
+  });
+
+  static Future<void> loadPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final Map<String, bool> loaded = {};
+      for (final cat in categories) {
+        loaded[cat] = prefs.getBool('notif_pref_$cat') ?? true;
+      }
+      categoryPreferences.value = loaded;
+    } catch (e) {
+      debugPrint('Error loading notification preferences: $e');
+    }
+  }
+
+  static bool isCategoryEnabled(String category) {
+    final normalized = category == 'messages' ? 'messenger' : category;
+    return categoryPreferences.value[normalized] ?? true;
+  }
+
+  static Future<void> setCategoryEnabled(String category, bool enabled) async {
+    final updated = Map<String, bool>.from(categoryPreferences.value);
+    updated[category] = enabled;
+    categoryPreferences.value = updated;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('notif_pref_$category', enabled);
+    } catch (e) {
+      debugPrint('Error saving notification preference ($category): $e');
+    }
+  }
+
   static Future<void> initialize() async {
+    await loadPreferences();
     if (kIsWeb) return; // Local notifications skip for web for now
 
     // Initialize Firebase
@@ -99,6 +147,7 @@ class NotificationService {
           title: message.notification?.title ?? 'Notification',
           body: message.notification?.body ?? '',
           payload: jsonEncode(message.data),
+          category: message.data['table']?.toString(),
         );
       }
     });
@@ -219,8 +268,13 @@ class NotificationService {
     required String title,
     required String body,
     String? payload,
+    String? category,
   }) async {
     if (kIsWeb) return; // Skip showing local notifications on web
+    if (category != null && !isCategoryEnabled(category)) {
+      debugPrint('Notification suppressed by user preference for category: $category');
+      return;
+    }
     const AndroidNotificationDetails androidPlatformChannelSpecifics =
         AndroidNotificationDetails(
       'shec_cse_channel',

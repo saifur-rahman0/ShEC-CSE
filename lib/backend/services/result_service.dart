@@ -451,7 +451,65 @@ class ResultService {
     }
   }
 
-  // 9. Delete a specific personal result (and let CASCADE delete associated subject results)
+  // 9. Merge main semester results with improvement exam grades (pure, testable helper)
+  static List<ExamResult> mergeResultsWithImprovements(List<ExamResult> rawResults) {
+    if (rawResults.isEmpty) return [];
+
+    final mainResults = rawResults.where((r) => !r.isImprovement).toList();
+    final improvementResults = rawResults.where((r) => r.isImprovement).toList();
+
+    mainResults.sort((a, b) {
+      if (a.semester != null && b.semester != null) {
+        return a.semester!.compareTo(b.semester!);
+      }
+      return a.examName.compareTo(b.examName);
+    });
+
+    final List<ExamResult> merged = [];
+    for (final main in mainResults) {
+      final Map<String, SubjectResult> subjectMap = {
+        for (final sub in main.subjects) sub.code: sub,
+      };
+
+      for (final imp in improvementResults) {
+        final sameSemester = (main.semester != null && imp.semester != null)
+            ? main.semester == imp.semester
+            : imp.examName.toLowerCase().contains(main.examName.toLowerCase());
+        if (!sameSemester) continue;
+
+        for (final impSub in imp.subjects) {
+          final impPoint = double.tryParse(impSub.point) ?? 0.0;
+          if (subjectMap.containsKey(impSub.code)) {
+            final currentPoint = double.tryParse(subjectMap[impSub.code]!.point) ?? 0.0;
+            if (impPoint > currentPoint) {
+              subjectMap[impSub.code] = impSub.copyWith(isImproved: true);
+            }
+          } else {
+            subjectMap[impSub.code] = impSub.copyWith(isImproved: true);
+          }
+        }
+      }
+
+      merged.add(ExamResult(
+        id: main.id,
+        regNo: main.regNo,
+        examId: main.examId,
+        examName: main.examName,
+        gpa: main.gpa,
+        cgpa: main.cgpa,
+        subjects: subjectMap.values.toList(),
+        semester: main.semester,
+        isImprovement: false,
+        calculatedGpa: main.calculatedGpa,
+        effectiveCgpa: main.effectiveCgpa,
+        storedEffectiveGpa: main.storedEffectiveGpa,
+      ));
+    }
+
+    return merged;
+  }
+
+  // 10. Delete a specific personal result (and let CASCADE delete associated subject results)
   static Future<void> deleteResult(String resultId) async {
     await _client.from('results').delete().eq('id', resultId);
   }

@@ -22,9 +22,14 @@ class ChatRoom {
   factory ChatRoom.fromJson(Map<String, dynamic> json) {
     ChatRoomType parsedType;
     switch (json['type']) {
-      case 'committee': parsedType = ChatRoomType.committee; break;
-      case 'problem_solving': parsedType = ChatRoomType.problemSolving; break;
-      default: parsedType = ChatRoomType.general;
+      case 'committee':
+        parsedType = ChatRoomType.committee;
+        break;
+      case 'problem_solving':
+        parsedType = ChatRoomType.problemSolving;
+        break;
+      default:
+        parsedType = ChatRoomType.general;
     }
 
     return ChatRoom(
@@ -45,6 +50,9 @@ class ChatMessage {
   final String senderName;
   final String? senderImage;
   final String text;
+  final String? replyToId;
+  final String? replyPreview;
+  final String? imageUrl;
   final DateTime createdAt;
   final bool isMe;
 
@@ -55,6 +63,9 @@ class ChatMessage {
     required this.senderName,
     this.senderImage,
     required this.text,
+    this.replyToId,
+    this.replyPreview,
+    this.imageUrl,
     required this.createdAt,
     required this.isMe,
   });
@@ -64,9 +75,12 @@ class ChatMessage {
       id: json['id'],
       roomId: json['room_id'],
       senderId: json['sender_id'],
-      senderName: json['sender_name'],
+      senderName: json['sender_name'] ?? 'Member',
       senderImage: json['sender_image'],
-      text: json['text'],
+      text: json['text'] ?? '',
+      replyToId: json['reply_to_id']?.toString(),
+      replyPreview: json['reply_preview']?.toString(),
+      imageUrl: json['image_url']?.toString(),
       createdAt: DateTime.parse(json['created_at']).toLocal(),
       isMe: json['sender_id'] == currentUserId,
     );
@@ -78,3 +92,4 @@ final ValueNotifier<List<ChatRoom>> chatRoomsList = ValueNotifier([]);
 final ValueNotifier<bool> isLoadingChatRooms = ValueNotifier(false);
 final ValueNotifier<Map<String, int>> chatRoomUnreadCounts = ValueNotifier({});
 final ValueNotifier<Map<String, ChatMessage>> chatRoomLastMessages = ValueNotifier({});
+final ValueNotifier<Set<String>> mutedChatRoomIds = ValueNotifier({});

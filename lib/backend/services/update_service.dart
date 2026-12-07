@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -192,6 +193,8 @@ class UpdateService extends ChangeNotifier {
               id: 99,
               title: _isMajor ? '🚨 Critical App Update!' : '🚀 New App Update Available',
               body: 'Version $_latestVersion (Build $_latestBuildNumber) is now available. Click to download.',
+              category: 'app_updates',
+              payload: jsonEncode({'table': 'app_updates', 'download_url': _downloadUrl}),
             );
           }
         },

@@ -13,6 +13,15 @@ class CertificatePdfGenerator {
   static const PdfColor _greyText = PdfColor.fromInt(0xFF4A4A4A);
   static const PdfColor _lightGold = PdfColor.fromInt(0xFFF5E6B8);
 
+  /// Builds a deterministic verification payload embedded into the certificate QR code.
+  static String buildVerificationPayload({
+    required String serialNumber,
+    required String memberName,
+    required String issuedDate,
+  }) {
+    return 'ShEC-CPC|CERT|$serialNumber|${memberName.trim()}|$issuedDate';
+  }
+
   /// Generates PDF bytes for the certificate in landscape orientation
   static Future<Uint8List> generate({
     required String memberName,
@@ -107,6 +116,11 @@ class CertificatePdfGenerator {
                         _buildFooter(
                           formattedDate: formattedDate,
                           serialNumber: serialNumber,
+                          verificationPayload: buildVerificationPayload(
+                            serialNumber: serialNumber,
+                            memberName: memberName,
+                            issuedDate: formattedDate,
+                          ),
                           signature1Bytes: signature1Bytes,
                           signature2Bytes: signature2Bytes,
                           signature1Name: signature1Name,
@@ -342,6 +356,7 @@ class CertificatePdfGenerator {
   static pw.Widget _buildFooter({
     required String formattedDate,
     required String serialNumber,
+    required String verificationPayload,
     Uint8List? signature1Bytes,
     Uint8List? signature2Bytes,
     required String signature1Name,
@@ -362,13 +377,29 @@ class CertificatePdfGenerator {
           useStylized: useStylizedSignature1,
         ),
 
-        // Centre info block
+        // Centre info block (QR verification + serial chip)
         pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.center,
           children: [
+            pw.Container(
+              padding: const pw.EdgeInsets.all(3),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.white,
+                borderRadius: pw.BorderRadius.circular(4),
+                border: pw.Border.all(color: _gold, width: 0.8),
+              ),
+              child: pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(),
+                data: verificationPayload,
+                width: 34,
+                height: 34,
+                color: _navy,
+              ),
+            ),
+            pw.SizedBox(height: 4),
             // Navy serial chip
             pw.Container(
-              padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 3),
               decoration: pw.BoxDecoration(
                 color: _navy,
                 borderRadius: pw.BorderRadius.circular(4),
@@ -383,7 +414,7 @@ class CertificatePdfGenerator {
                 ),
               ),
             ),
-            pw.SizedBox(height: 4),
+            pw.SizedBox(height: 3),
             pw.Text(
               'Date of Issue: $formattedDate',
               style: const pw.TextStyle(fontSize: 8, color: _greyText),

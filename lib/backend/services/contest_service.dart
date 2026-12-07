@@ -168,6 +168,8 @@ class ContestService {
                 id: 3,
                 title: 'New Contest: ${data['title']}',
                 body: 'Level: ${data['level']}. Register now!',
+                category: 'contests',
+                payload: jsonEncode({'table': 'contests'}),
               );
             }
           }

@@ -59,6 +59,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       senderId: user?.id ?? '',
       senderName: 'Me',
       text: event.text,
+      replyToId: event.replyToId,
+      replyPreview: event.replyPreview,
+      imageUrl: event.imageUrl,
       createdAt: DateTime.now(),
       isMe: true,
     );
@@ -68,7 +71,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     emit(ChatHistoryLoaded(messages: List.from(_messages)));
 
     try {
-      final realMsg = await ChatService.sendMessage(event.roomId, event.text);
+      final realMsg = await ChatService.sendMessage(
+        event.roomId,
+        event.text,
+        replyToId: event.replyToId,
+        replyPreview: event.replyPreview,
+        imageUrl: event.imageUrl,
+      );
       if (realMsg != null) {
         final index = _messages.indexWhere((m) => m.id == tempMsg.id);
         if (index != -1) {
@@ -79,7 +88,6 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         emit(ChatHistoryLoaded(messages: List.from(_messages)));
       }
     } catch (e) {
-      // Remove temporary message on failure, or just keep it and show error
       _messages.removeWhere((m) => m.id == tempMsg.id);
       emit(ChatHistoryLoaded(messages: List.from(_messages)));
       emit(ChatError(message: 'Failed to send message: ${e.toString()}'));

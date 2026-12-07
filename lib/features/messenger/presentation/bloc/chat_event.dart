@@ -22,11 +22,20 @@ class FetchHistoryRequested extends ChatEvent {
 class SendMessageRequested extends ChatEvent {
   final String roomId;
   final String text;
+  final String? replyToId;
+  final String? replyPreview;
+  final String? imageUrl;
 
-  const SendMessageRequested({required this.roomId, required this.text});
+  const SendMessageRequested({
+    required this.roomId,
+    required this.text,
+    this.replyToId,
+    this.replyPreview,
+    this.imageUrl,
+  });
 
   @override
-  List<Object?> get props => [roomId, text];
+  List<Object?> get props => [roomId, text, replyToId, replyPreview, imageUrl];
 }
 
 class ReceiveMessageRequested extends ChatEvent {

@@ -188,6 +188,8 @@ class JobService {
                 id: 2,
                 title: 'New Job Opening: ${data['title'] ?? 'Role'}',
                 body: '${data['company'] ?? 'Company'} is hiring! Check it out in the Job Board.',
+                category: 'jobs',
+                payload: jsonEncode({'table': 'jobs', 'id': data['id']}),
               );
             }
           }

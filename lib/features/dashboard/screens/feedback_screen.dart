@@ -37,13 +37,13 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     await HapticFeedback.mediumImpact();
 
     try {
-      await FeedbackService.submitFeedback(
+      final sentNow = await FeedbackService.submitFeedback(
         rating: _selectedRating,
         comment: _commentController.text.trim(),
       );
 
       if (mounted) {
-        _showSuccessDialog();
+        _showSuccessDialog(queuedOffline: !sentNow);
       }
     } catch (e) {
       if (mounted) {
@@ -56,7 +56,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     }
   }
 
-  void _showSuccessDialog() {
+  void _showSuccessDialog({bool queuedOffline = false}) {
     final colors = Theme.of(context).colorScheme;
     showDialog(
       context: context,
@@ -64,15 +64,24 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       builder: (dialogCtx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         backgroundColor: colors.surface,
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.check_circle_outline, color: Colors.green, size: 28),
-            SizedBox(width: 12),
-            Text('Thank You!', style: TextStyle(fontWeight: FontWeight.bold)),
+            Icon(
+              queuedOffline ? Icons.cloud_upload_outlined : Icons.check_circle_outline,
+              color: queuedOffline ? Colors.orange : Colors.green,
+              size: 28,
+            ),
+            const SizedBox(width: 12),
+            Text(
+              queuedOffline ? 'Saved Offline' : 'Thank You!',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
           ],
         ),
         content: Text(
-          'Your feedback has been submitted successfully. We appreciate your valuable suggestions to improve ShEC CPC App!',
+          queuedOffline
+              ? 'You are currently offline. Your feedback has been queued and will submit automatically once internet returns!'
+              : 'Your feedback has been submitted successfully. We appreciate your valuable suggestions to improve ShEC CPC App!',
           style: TextStyle(color: colors.onSurface, fontSize: 14, height: 1.4),
         ),
         actions: [

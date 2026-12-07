@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:ShEC_CSE/backend/services/chat_service.dart';
+import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 import 'package:ShEC_CSE/features/messenger/screens/chat_screen.dart';
 import 'package:ShEC_CSE/features/messenger/models/chat_state.dart';
 import 'package:intl/intl.dart';
@@ -67,52 +69,69 @@ class _MessengerScreenState extends State<MessengerScreen> {
                 return ValueListenableBuilder<Map<String, ChatMessage>>(
                   valueListenable: chatRoomLastMessages,
                   builder: (context, lastMessagesMap, _) {
-                    return ListView.builder(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount: rooms.length,
-                      itemBuilder: (context, index) {
-                        final room = rooms[index];
-                        final unreadCount = unreadMap[room.id] ?? 0;
-                        final lastMsg = lastMessagesMap[room.id];
-                        
-                        String displaySubtitle = room.description;
-                        String displayTime = '';
-                        
-                        if (lastMsg != null) {
-                          final senderName = lastMsg.isMe ? 'You' : lastMsg.senderName;
-                          displaySubtitle = '$senderName: ${lastMsg.text}';
-                          
-                          final DateFormat timeFormat = DateFormat('h:mm a');
-                          final DateFormat dayFormat = DateFormat('MMM d');
-                          final now = DateTime.now();
-                          if (lastMsg.createdAt.year == now.year &&
-                              lastMsg.createdAt.month == now.month &&
-                              lastMsg.createdAt.day == now.day) {
-                            displayTime = timeFormat.format(lastMsg.createdAt);
-                          } else {
-                            displayTime = dayFormat.format(lastMsg.createdAt);
-                          }
-                        }
+                    return ValueListenableBuilder<Set<String>>(
+                      valueListenable: mutedChatRoomIds,
+                      builder: (context, mutedSet, _) {
+                        return ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          itemCount: rooms.length,
+                          itemBuilder: (context, index) {
+                            final room = rooms[index];
+                            final unreadCount = unreadMap[room.id] ?? 0;
+                            final isMuted = mutedSet.contains(room.id);
+                            final lastMsg = lastMessagesMap[room.id];
 
-                        return _buildChatTile(
-                          context: context,
-                          title: room.name,
-                          subtitle: displaySubtitle,
-                          time: displayTime,
-                          unreadCount: unreadCount,
-                          icon: _getIcon(room.type),
-                          iconColor: _getColor(room.type, colors),
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ChatScreen(
-                                  roomId: room.id,
-                                  groupName: room.name,
-                                  themeColor: _getColor(room.type, colors),
-                                ),
-                              ),
+                            String displaySubtitle = room.description;
+                            String displayTime = '';
+
+                            if (lastMsg != null) {
+                              final senderName = lastMsg.isMe ? 'You' : lastMsg.senderName;
+                              final previewBody = lastMsg.text.isNotEmpty ? lastMsg.text : '[Image]';
+                              displaySubtitle = '$senderName: $previewBody';
+
+                              final DateFormat timeFormat = DateFormat('h:mm a');
+                              final DateFormat dayFormat = DateFormat('MMM d');
+                              final now = DateTime.now();
+                              if (lastMsg.createdAt.year == now.year &&
+                                  lastMsg.createdAt.month == now.month &&
+                                  lastMsg.createdAt.day == now.day) {
+                                displayTime = timeFormat.format(lastMsg.createdAt);
+                              } else {
+                                displayTime = dayFormat.format(lastMsg.createdAt);
+                              }
+                            }
+
+                            return _buildChatTile(
+                              context: context,
+                              title: room.name,
+                              subtitle: displaySubtitle,
+                              time: displayTime,
+                              unreadCount: unreadCount,
+                              isMuted: isMuted,
+                              icon: _getIcon(room.type),
+                              iconColor: _getColor(room.type, colors),
+                              onLongPress: () async {
+                                await ChatService.toggleRoomMute(room.id);
+                                if (context.mounted) {
+                                  SnackBarUtils.showInfo(
+                                    context,
+                                    isMuted ? 'Unmuted ${room.name}' : 'Muted ${room.name}',
+                                  );
+                                }
+                              },
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => ChatScreen(
+                                      roomId: room.id,
+                                      groupName: room.name,
+                                      themeColor: _getColor(room.type, colors),
+                                    ),
+                                  ),
+                                );
+                              },
                             );
                           },
                         );
@@ -150,9 +169,11 @@ class _MessengerScreenState extends State<MessengerScreen> {
     required String subtitle,
     required String time,
     required int unreadCount,
+    bool isMuted = false,
     required IconData icon,
     required Color iconColor,
     required VoidCallback onTap,
+    VoidCallback? onLongPress,
   }) {
     final colors = Theme.of(context).colorScheme;
     final isUnread = unreadCount > 0;
@@ -191,6 +212,7 @@ class _MessengerScreenState extends State<MessengerScreen> {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onLongPress,
           borderRadius: BorderRadius.circular(20),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -250,15 +272,29 @@ class _MessengerScreenState extends State<MessengerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontWeight: isUnread ? FontWeight.bold : FontWeight.w600,
-                          fontSize: 15.5,
-                          color: colors.onSurface,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                fontWeight: isUnread ? FontWeight.bold : FontWeight.w600,
+                                fontSize: 15.5,
+                                color: colors.onSurface,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (isMuted) ...[
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.notifications_off_outlined,
+                              size: 14,
+                              color: colors.onSurface.withValues(alpha: 0.45),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(

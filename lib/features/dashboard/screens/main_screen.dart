@@ -15,6 +15,9 @@ import 'package:ShEC_CSE/features/governance/services/governance_service.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/main_drawer_menu.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
 import 'package:ShEC_CSE/core/services/tour_service.dart';
+import 'package:ShEC_CSE/core/services/connectivity_service.dart';
+import 'package:ShEC_CSE/core/services/database_helper.dart';
+import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 import 'main/widgets/main_navigation_bar.dart';
 import 'main/widgets/main_app_bar.dart';
 import 'main/widgets/onboarding_tour.dart';
@@ -74,6 +77,9 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
     UpdateService.instance.addListener(_handleUpdateStatus);
     UpdateService.instance.checkForUpdates();
 
+    // Start offline status monitoring & flush any queued offline mutations
+    ConnectivityService.startMonitoring();
+
     // Initialize Tour Service and auto-trigger on first app launch
     TourService.instance.init().then((_) {
       if (!TourService.instance.hasCompletedTour) {
@@ -117,6 +123,7 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     UpdateService.instance.removeListener(_handleUpdateStatus);
     UpdateService.instance.unsubscribeFromUpdates();
+    ConnectivityService.stopMonitoring();
     // Unsubscribe from services to prevent memory leaks and duplicate notifications
     NoticeService.unsubscribeFromNotices();
     JobService.unsubscribeFromJobs();
@@ -129,6 +136,7 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      ConnectivityService.checkAndSync();
       // Re-fetch and re-subscribe to ensure we didn't miss anything while in background
       NoticeService.fetchNotices(forceRefresh: true);
       JobService.fetchJobs(forceRefresh: true);
@@ -155,6 +163,88 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
       default:
         return 'ShEC CPC';
     }
+  }
+
+  Widget _buildOfflineBanner(ColorScheme colors) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ConnectivityService.isOnline,
+      builder: (context, online, _) {
+        return ValueListenableBuilder<int>(
+          valueListenable: DatabaseHelper.instance.pendingSyncCount,
+          builder: (context, pending, _) {
+            final showBanner = !online || pending > 0;
+            return AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeInOut,
+              child: showBanner
+                  ? Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: online
+                            ? Colors.teal.withValues(alpha: 0.14)
+                            : Colors.orange.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: online
+                              ? Colors.teal.withValues(alpha: 0.35)
+                              : Colors.orange.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            online ? Icons.cloud_sync_rounded : Icons.wifi_off_rounded,
+                            size: 16,
+                            color: online ? Colors.teal : Colors.orange.shade800,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              online
+                                  ? 'Syncing $pending queued action${pending == 1 ? '' : 's'}...'
+                                  : 'Offline mode — showing cached data${pending > 0 ? ' ($pending queued)' : ''}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: online ? Colors.teal.shade800 : Colors.orange.shade900,
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () async {
+                              final ok = await ConnectivityService.checkAndSync();
+                              if (context.mounted) {
+                                if (ok) {
+                                  SnackBarUtils.showSuccess(context, 'Back online & synced!');
+                                } else {
+                                  SnackBarUtils.showInfo(context, 'Still offline — data remains cached.');
+                                }
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(8),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              child: Text(
+                                online ? 'Sync' : 'Retry',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: online ? Colors.teal.shade800 : Colors.orange.shade900,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -186,9 +276,16 @@ class _HomeLayoutState extends State<HomeLayout> with WidgetsBindingObserver {
                     profileKey: _profileKey,
                     title: _currentIndex == 0 ? 'ShEC CPC' : _getAppBarTitle(_currentIndex),
                   ),
-                  body: IndexedStack(
-                    index: _currentIndex,
-                    children: _screens,
+                  body: Column(
+                    children: [
+                      _buildOfflineBanner(colors),
+                      Expanded(
+                        child: IndexedStack(
+                          index: _currentIndex,
+                          children: _screens,
+                        ),
+                      ),
+                    ],
                   ),
                   bottomNavigationBar: MainNavigationBar(
                     currentIndex: _currentIndex,

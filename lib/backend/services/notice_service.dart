@@ -307,6 +307,8 @@ class NoticeService {
                 id: 1,
                 title: 'New Notice: ${data['title']}',
                 body: data['description'] ?? 'A new notice has been posted.',
+                category: 'notices',
+                payload: jsonEncode({'table': 'notices', 'id': data['id']}),
               );
             }
           }

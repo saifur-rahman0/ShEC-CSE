@@ -800,6 +800,58 @@ class MainDrawerMenu extends StatefulWidget {
     );
   }
 
+  static void showNotificationPreferencesDialog(BuildContext parentContext) {
+    final colors = Theme.of(parentContext).colorScheme;
+    final labels = {
+      'notices': ('Notices & Announcements', 'Club and department notices', Icons.campaign_outlined),
+      'jobs': ('Jobs & Internships', 'New job board opportunities', Icons.work_outline),
+      'contests': ('Contests', 'Upcoming programming contests', Icons.code_rounded),
+      'messenger': ('Messenger', 'Group chat messages (unless muted)', Icons.chat_bubble_outline),
+      'app_updates': ('App Updates', 'New ShEC CPC release alerts', Icons.system_update_outlined),
+    };
+
+    showDialog(
+      context: parentContext,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: colors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(Icons.notifications_active_outlined, color: colors.primary),
+            const SizedBox(width: 10),
+            const Text('Notification Preferences', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: ValueListenableBuilder<Map<String, bool>>(
+          valueListenable: NotificationService.categoryPreferences,
+          builder: (context, prefsMap, _) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: NotificationService.categories.map((cat) {
+                final info = labels[cat]!;
+                final enabled = prefsMap[cat] ?? true;
+                return SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(info.$3, color: colors.primary, size: 20),
+                  title: Text(info.$1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  subtitle: Text(info.$2, style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.6))),
+                  value: enabled,
+                  onChanged: (val) => NotificationService.setCategoryEnabled(cat, val),
+                );
+              }).toList(),
+            );
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
   static Widget _buildGitHubButton(ColorScheme colors) {
     return OutlinedButton.icon(
       onPressed: () async {
@@ -1106,6 +1158,16 @@ class _MainDrawerMenuState extends State<MainDrawerMenu> {
                                     icon: Icons.palette_outlined,
                                     title: 'Themes & Colors',
                                     destination: const AestheticsSettingsScreen(),
+                                  ),
+                                  _menuItem(
+                                    context,
+                                    controller,
+                                    icon: Icons.notifications_active_outlined,
+                                    title: 'Notifications',
+                                    onTap: () {
+                                      controller.toggle();
+                                      MainDrawerMenu.showNotificationPreferencesDialog(context);
+                                    },
                                   ),
                                   _menuItem(
                                     context,

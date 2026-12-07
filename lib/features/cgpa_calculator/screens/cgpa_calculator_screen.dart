@@ -52,6 +52,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen> {
   final GlobalKey _resultButtonKey = GlobalKey();
   final GlobalKey _addSemesterKey = GlobalKey();
   bool _showTour = false;
+  bool _isAutoSyncing = false;
   int? _expandedSemesterIndex = 0;
 
   // Initialize with one semester and one course
@@ -59,11 +60,19 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen> {
     SemesterData(name: 'Semester 1', courses: [CourseData(name: 'Course 1')])
   ];
 
+  bool get _hasOnlyDefaultPlaceholder =>
+      semesters.length == 1 &&
+      semesters.first.name == 'Semester 1' &&
+      semesters.first.courses.length == 1 &&
+      semesters.first.courses.first.name == 'Course 1';
+
   @override
   void initState() {
     super.initState();
     if (widget.initialResults != null) {
       _populateFromResults(widget.initialResults!);
+    } else {
+      _autoSyncStoredResults();
     }
     TourService.instance.hasCompletedScreenTour('cgpa_calculator').then((completed) {
       if (!completed) {
@@ -80,30 +89,44 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen> {
     });
   }
 
+  Future<void> _autoSyncStoredResults() async {
+    if (_isAutoSyncing) return;
+    _isAutoSyncing = true;
+    try {
+      final results = await ResultService.loadResultsFromDB();
+      if (!mounted) return;
+      if (results.isNotEmpty && _hasOnlyDefaultPlaceholder) {
+        _populateFromResults(results);
+      }
+    } catch (e) {
+      debugPrint('Auto-sync results in CGPA calculator skipped: $e');
+    } finally {
+      _isAutoSyncing = false;
+    }
+  }
+
   void _populateFromResults(List<ExamResult> results) {
     if (results.isEmpty) return;
 
-    // Sort results by semester ascending
-    final sortedResults = List<ExamResult>.from(results);
-    sortedResults.sort((a, b) {
-      if (a.semester != null && b.semester != null) {
-        return a.semester!.compareTo(b.semester!);
-      }
-      return a.examName.compareTo(b.examName);
-    });
+    final mergedResults = ResultService.mergeResultsWithImprovements(results);
+    final sourceResults = mergedResults.isNotEmpty ? mergedResults : List<ExamResult>.from(results);
 
     final List<SemesterData> loadedSemesters = [];
-    for (var result in sortedResults) {
+    for (var result in sourceResults) {
       final List<CourseData> courses = [];
       for (var subject in result.subjects) {
         final courseName = subject.name.isEmpty 
             ? subject.code 
             : '${subject.code}: ${subject.name}';
+        final parsedPoint = double.tryParse(subject.point);
+        final gradePoint = subject.grade.isNotEmpty
+            ? SubjectInformation.parseGradeToPoint(subject.grade)
+            : (parsedPoint ?? 0.0);
         
         courses.add(CourseData(
           name: courseName,
           credit: subject.credits,
-          grade: SubjectInformation.parseGradeToPoint(subject.grade),
+          grade: gradePoint,
         ));
       }
       
@@ -158,7 +181,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen> {
         ),
       );
 
-      if (confirm == true) {
+      if (confirm == true && mounted) {
         _populateFromResults(results);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -169,6 +192,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen> {
       }
     } catch (e) {
       debugPrint('Error importing results: $e');
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to import results: $e'),
@@ -410,10 +434,10 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen> {
     return Card(
       elevation: 0,
       margin: EdgeInsets.zero,
-      color: Colors.indigo.withOpacity(0.08),
+      color: Colors.indigo.withValues(alpha: 0.08),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.indigo.withOpacity(0.3), width: 1.5),
+        side: BorderSide(color: Colors.indigo.withValues(alpha: 0.3), width: 1.5),
       ),
       child: InkWell(
         onTap: () => Navigator.push(
@@ -434,7 +458,7 @@ class _CGPACalculatorScreenState extends State<CGPACalculatorScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.indigo.withOpacity(0.12),
+                  color: Colors.indigo.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(Icons.flag_rounded, color: Colors.indigo, size: 28),
