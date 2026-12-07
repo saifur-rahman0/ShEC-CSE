@@ -154,7 +154,7 @@ class _AccountingDashboardScreenState extends State<AccountingDashboardScreen> {
                     children: [
                       const Icon(Icons.check_circle, color: Colors.white),
                       const SizedBox(width: 12),
-                      Text(state.message),
+                      Expanded(child: Text(state.message)),
                     ],
                   ),
                   backgroundColor: Colors.green,

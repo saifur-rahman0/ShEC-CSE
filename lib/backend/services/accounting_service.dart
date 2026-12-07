@@ -290,23 +290,23 @@ class AccountingService {
         totalExpenses += (row['amount'] as num?)?.toDouble() ?? 0.0;
       }
 
-      // 3. Fetch recent payments (up to 20)
+      // 3. Fetch recent payments (up to 200 for accurate multi-month analytics & search)
       final paymentsQuery = await _client
           .from('club_member_fees')
           .select('*, profiles_member:profiles!member_id(first_name, last_name, university_id, class_roll)')
           .order('payment_date', ascending: false)
-          .limit(20);
+          .limit(200);
 
       final List<FeePayment> recentPayments = (paymentsQuery as List)
           .map((data) => FeePayment.fromMap(data))
           .toList();
 
-      // 4. Fetch recent expenses (up to 20)
+      // 4. Fetch recent expenses (up to 200 for accurate multi-month analytics & search)
       final expensesQuery = await _client
           .from('club_expenses')
           .select('*, profiles_recorder:profiles!recorded_by(first_name, last_name)')
           .order('expense_date', ascending: false)
-          .limit(20);
+          .limit(200);
 
       final List<ClubExpense> recentExpenses = (expensesQuery as List)
           .map((data) => ClubExpense.fromMap(data))

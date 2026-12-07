@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../../backend/services/accounting_service.dart';
+import '../../utils/financial_analytics.dart';
 import '../bloc/accounting_bloc.dart';
 import '../bloc/accounting_event.dart';
 import '../bloc/accounting_state.dart';
 import '../../../profile/models/profile_state.dart';
 import 'payment_dialogs.dart';
+import 'treasury_charts.dart';
 
 const Color _emerald = Color(0xFF10B981);
 
@@ -18,13 +20,12 @@ class OverviewTab extends StatefulWidget {
 }
 
 class _OverviewTabState extends State<OverviewTab> {
-  int? _selectedBarIndex;
-
   bool get _isAdmin {
-    final designation = currentProfile.value.designation;
-    return designation == 'Treasurer' ||
-        designation == 'President' ||
-        designation == 'Vice President';
+    final profile = currentProfile.value;
+    return profile.role == UserRole.superUser ||
+        profile.designation == 'Treasurer' ||
+        profile.designation == 'President' ||
+        profile.designation == 'Vice President';
   }
 
   void _showAddPaymentDialog(BuildContext context) {
@@ -59,6 +60,7 @@ class _OverviewTabState extends State<OverviewTab> {
     final state = context.watch<AccountingBloc>().state;
     final hasData = state is AccountingDataLoaded;
     final summary = hasData ? state.summary : null;
+    final metrics = summary != null ? FinancialAnalytics.compute(summary) : null;
 
     final totalCol = summary?.totalCollection ?? 0.0;
     final totalExp = summary?.totalExpenses ?? 0.0;
@@ -74,21 +76,62 @@ class _OverviewTabState extends State<OverviewTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Visual Premium Cards
-            _buildSummaryCards(totalCol, totalExp, balance, colors),
-            const SizedBox(height: 16),
-  
-            // Funds Composition Ratio Bar
-            _buildRatioComposition(totalCol, totalExp, colors),
-            const SizedBox(height: 16),
-  
-            // Cash Flow Trend Chart
-            if (hasData) ...[
-              _buildTrendChart(summary, colors),
-              const SizedBox(height: 20),
+            // 1. Hero Reserve & Balance Cards
+            _buildSummaryCards(totalCol, totalExp, balance, metrics, colors),
+            const SizedBox(height: 14),
+
+            // 2. Economist Treasury Health Ratios Strip
+            if (metrics != null) ...[
+              _buildEconomistRatios(metrics, colors),
+              const SizedBox(height: 14),
             ],
-  
-            // Overview Action buttons (Admins only)
+
+            // 3. Funds Composition Ratio Bar
+            _buildRatioComposition(totalCol, totalExp, colors),
+            const SizedBox(height: 14),
+
+            // 4. Interactive 6-Month Cash Flow + Net Trend Chart
+            if (metrics != null) ...[
+              InteractiveCashFlowChart(flows: metrics.monthlyCashFlows),
+              const SizedBox(height: 14),
+
+              // 5. Interactive Expense Allocation & Revenue Source Mix Donuts
+              CategoryDonutChart(
+                title: 'Expense Allocation by Category',
+                icon: Icons.pie_chart_outline_rounded,
+                slices: metrics.expenseCategories,
+                emptyLabel: 'No categorized expenses yet',
+                palette: const [
+                  Color(0xFFEF4444),
+                  Color(0xFFF59E0B),
+                  Color(0xFF6366F1),
+                  Color(0xFF8B5CF6),
+                ],
+              ),
+              const SizedBox(height: 14),
+              CategoryDonutChart(
+                title: 'Revenue Sources Mix',
+                icon: Icons.donut_large_rounded,
+                slices: metrics.incomeSources,
+                emptyLabel: 'No revenue entries logged yet',
+                palette: const [
+                  Color(0xFF10B981),
+                  Color(0xFF3B82F6),
+                  Color(0xFF06B6D4),
+                  Color(0xFFF59E0B),
+                  Color(0xFF8B5CF6),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // 6. Largest Outflow & Ticket Audit Strip
+              if (metrics.largestExpense != null) ...[
+                _buildAuditInsightCard(metrics, colors),
+                const SizedBox(height: 18),
+              ],
+            ],
+
+            // 7. Quick Actions (Admins only)
             if (_isAdmin) ...[
               Row(
                 children: [
@@ -121,18 +164,17 @@ class _OverviewTabState extends State<OverviewTab> {
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
             ],
-  
-            // Recent Activity Ledger
+
+            // 8. Recent Ledger Activity
             if (currentProfile.value.role == UserRole.committeeMember ||
                 currentProfile.value.role == UserRole.superUser) ...[
               Text(
                 'Recent Ledger Activity',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: colors.onSurface),
               ),
-              const SizedBox(height: 12),
-  
+              const SizedBox(height: 10),
               _buildRecentActivityList(summary, colors),
             ],
           ],
@@ -141,62 +183,124 @@ class _OverviewTabState extends State<OverviewTab> {
     );
   }
 
-  Widget _buildSummaryCards(double collection, double expenses, double balance, ColorScheme colors) {
+  Widget _buildSummaryCards(
+    double collection,
+    double expenses,
+    double balance,
+    TreasuryMetrics? metrics,
+    ColorScheme colors,
+  ) {
+    final String runwayLabel;
+    if (metrics == null) {
+      runwayLabel = 'Loading metrics...';
+    } else if (metrics.runwayMonths == null) {
+      runwayLabel = 'Reserve Healthy (Low Burn)';
+    } else if (metrics.runwayMonths! <= 0) {
+      runwayLabel = 'Deficit Alert';
+    } else {
+      runwayLabel = '${metrics.runwayMonths!.toStringAsFixed(1)} mo runway';
+    }
+
+    final double monthNet = metrics?.currentMonthNet ?? 0.0;
+
     return Column(
       children: [
-        // Balance Card
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [colors.primary, colors.primary.withValues(alpha: 0.6)],
+              colors: [colors.primary, colors.primary.withValues(alpha: 0.65)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: colors.primary.withValues(alpha: 0.3),
+                color: colors.primary.withValues(alpha: 0.28),
                 blurRadius: 12,
                 offset: const Offset(0, 4),
-              )
+              ),
             ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Current Net Balance',
-                style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    const Text(
+                      'Current Net Balance',
+                      style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        runwayLabel,
+                        style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
-              Text(
-                '৳ ${balance.toStringAsFixed(2)}',
-                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '৳ ${balance.toStringAsFixed(2)}',
+                  style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold),
+                ),
               ),
               const SizedBox(height: 12),
-              const Row(
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Icon(Icons.shield_outlined, color: Colors.white70, size: 16),
-                  SizedBox(width: 6),
-                  Text(
-                    'Vault Protected Ledger',
-                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                  const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.shield_outlined, color: Colors.white70, size: 15),
+                      SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'Vault Protected Ledger',
+                          style: TextStyle(color: Colors.white70, fontSize: 11),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
+                  if (metrics != null)
+                    Text(
+                      'This Month Net: ${monthNet >= 0 ? '+' : ''}৳${monthNet.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                 ],
-              )
+              ),
             ],
           ),
         ),
         const SizedBox(height: 12),
-
-        // Collection vs Expenses Row
         Row(
           children: [
             Expanded(
               child: Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
                   color: colors.surfaceContainer,
                   borderRadius: BorderRadius.circular(14),
@@ -207,15 +311,26 @@ class _OverviewTabState extends State<OverviewTab> {
                   children: [
                     const Row(
                       children: [
-                        Icon(Icons.arrow_downward, color: _emerald, size: 16),
-                        SizedBox(width: 6),
-                        Text('Total Collections', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                        Icon(Icons.arrow_downward, color: _emerald, size: 15),
+                        SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'Total Collections',
+                            style: TextStyle(fontSize: 11, color: Colors.grey),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      '৳ ${collection.toStringAsFixed(0)}',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _emerald),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '৳ ${collection.toStringAsFixed(0)}',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _emerald),
+                      ),
                     ),
                   ],
                 ),
@@ -224,7 +339,7 @@ class _OverviewTabState extends State<OverviewTab> {
             const SizedBox(width: 12),
             Expanded(
               child: Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
                   color: colors.surfaceContainer,
                   borderRadius: BorderRadius.circular(14),
@@ -235,23 +350,118 @@ class _OverviewTabState extends State<OverviewTab> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.arrow_upward, color: colors.error, size: 16),
-                        const SizedBox(width: 6),
-                        const Text('Total Expenses', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                        Icon(Icons.arrow_upward, color: colors.error, size: 15),
+                        const SizedBox(width: 5),
+                        const Expanded(
+                          child: Text(
+                            'Total Expenses',
+                            style: TextStyle(fontSize: 11, color: Colors.grey),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      '৳ ${expenses.toStringAsFixed(0)}',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: colors.error),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '৳ ${expenses.toStringAsFixed(0)}',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: colors.error),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
           ],
-        )
+        ),
       ],
+    );
+  }
+
+  Widget _buildEconomistRatios(TreasuryMetrics metrics, ColorScheme colors) {
+    final retentionColor = metrics.savingsRate >= 25
+        ? _emerald
+        : (metrics.savingsRate >= 0 ? const Color(0xFFF59E0B) : colors.error);
+
+    return Row(
+      children: [
+        Expanded(
+          child: _ratioCard(
+            title: 'Retention Rate',
+            value: '${metrics.savingsRate.toStringAsFixed(1)}%',
+            sub: 'Reserves saved',
+            color: retentionColor,
+            colors: colors,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _ratioCard(
+            title: 'Monthly Burn',
+            value: '৳${metrics.avgMonthlyBurn.toStringAsFixed(0)}',
+            sub: 'Avg active mo',
+            color: colors.error,
+            colors: colors,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _ratioCard(
+            title: 'Burn Ratio',
+            value: '${metrics.expenseToIncomeRatio.toStringAsFixed(0)}%',
+            sub: 'Spent / Inflow',
+            color: colors.primary,
+            colors: colors,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _ratioCard({
+    required String title,
+    required String value,
+    required String sub,
+    required Color color,
+    required ColorScheme colors,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.onSurface.withValues(alpha: 0.06)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10, color: colors.onSurface.withValues(alpha: 0.65)),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 9.5, color: Colors.grey),
+          ),
+        ],
+      ),
     );
   }
 
@@ -261,7 +471,7 @@ class _OverviewTabState extends State<OverviewTab> {
     final expPercent = total > 0 ? (expenses / total) : 0.5;
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: colors.surfaceContainer,
         borderRadius: BorderRadius.circular(16),
@@ -273,9 +483,11 @@ class _OverviewTabState extends State<OverviewTab> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Funds Composition',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: colors.onSurface),
+              Expanded(
+                child: Text(
+                  'Funds Composition',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: colors.onSurface),
+                ),
               ),
               Text(
                 '${(colPercent * 100).toStringAsFixed(0)}% vs ${(expPercent * 100).toStringAsFixed(0)}%',
@@ -283,11 +495,11 @@ class _OverviewTabState extends State<OverviewTab> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: SizedBox(
-              height: 16,
+              height: 14,
               child: Row(
                 children: [
                   Expanded(
@@ -318,7 +530,7 @@ class _OverviewTabState extends State<OverviewTab> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -343,204 +555,47 @@ class _OverviewTabState extends State<OverviewTab> {
     );
   }
 
-  Widget _buildTrendChart(AccountingSummary? summary, ColorScheme colors) {
-    if (summary == null) return const SizedBox.shrink();
-
-    final now = DateTime.now();
-    final List<DateTime> months = List.generate(5, (i) => DateTime(now.year, now.month - (4 - i), 1));
-    
-    double maxVal = 1000.0; // Fallback min ceiling
-    final List<Map<String, dynamic>> chartData = [];
-
-    for (var month in months) {
-      double collection = 0.0;
-      for (var p in summary.recentPayments) {
-        if (p.paymentDate.year == month.year && p.paymentDate.month == month.month) {
-          collection += p.amount;
-        }
-      }
-
-      double expense = 0.0;
-      for (var e in summary.recentExpenses) {
-        if (e.expenseDate.year == month.year && e.expenseDate.month == month.month) {
-          expense += e.amount;
-        }
-      }
-
-      if (collection > maxVal) maxVal = collection;
-      if (expense > maxVal) maxVal = expense;
-
-      chartData.add({
-        'month': DateFormat('MMM').format(month),
-        'collection': collection,
-        'expense': expense,
-      });
-    }
-
-    // Boost maxVal slightly for aesthetic padding
-    maxVal *= 1.15;
-
+  Widget _buildAuditInsightCard(TreasuryMetrics metrics, ColorScheme colors) {
+    final largest = metrics.largestExpense!;
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.onSurface.withValues(alpha: 0.05)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.outline.withValues(alpha: 0.14)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Cash Flow Trend (Last 5 Months)',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: colors.onSurface),
-              ),
-              if (_selectedBarIndex != null)
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+            child: const Icon(Icons.insights_rounded, color: Color(0xFFF59E0B), size: 18),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  'Tap to hide detail',
-                  style: TextStyle(fontSize: 10, color: colors.primary.withValues(alpha: 0.6)),
-                )
-              else
-                const Text(
-                  'Tap bars for details',
-                  style: TextStyle(fontSize: 10, color: Colors.grey),
+                  'Largest Outflow: ${largest.description}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
                 ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          
-          // Render the selected month's tooltip details
-          AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            child: _selectedBarIndex == null
-                ? const SizedBox.shrink()
-                : Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: colors.primary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: colors.primary.withValues(alpha: 0.2)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${chartData[_selectedBarIndex!]['month']} Breakdown:',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: colors.primary),
-                        ),
-                        Text(
-                          'Col: ৳${chartData[_selectedBarIndex!]['collection'].toStringAsFixed(0)}  |  Exp: ৳${chartData[_selectedBarIndex!]['expense'].toStringAsFixed(0)}',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: colors.onSurface),
-                        ),
-                      ],
-                    ),
-                  ),
-          ),
-
-          // Core chart canvas
-          SizedBox(
-            height: 180,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(chartData.length, (index) {
-                final data = chartData[index];
-                final colHeight = (data['collection'] / maxVal) * 140;
-                final expHeight = (data['expense'] / maxVal) * 140;
-                final isSelected = _selectedBarIndex == index;
-
-                return GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      if (_selectedBarIndex == index) {
-                        _selectedBarIndex = null;
-                      } else {
-                        _selectedBarIndex = index;
-                      }
-                    });
-                  },
-                  child: Container(
-                    color: Colors.transparent, // Expand tap target
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            // Collections Bar
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 500),
-                              curve: Curves.easeOutBack,
-                              width: 14,
-                              height: colHeight.clamp(4.0, 140.0),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: isSelected
-                                      ? [const Color(0xFF047857), _emerald]
-                                      : [_emerald.withValues(alpha: 0.7), _emerald],
-                                  begin: Alignment.bottomCenter,
-                                  end: Alignment.topCenter,
-                                ),
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-                                boxShadow: isSelected
-                                    ? [
-                                        BoxShadow(
-                                          color: _emerald.withValues(alpha: 0.4),
-                                          blurRadius: 6,
-                                          offset: const Offset(0, -2),
-                                        )
-                                      ]
-                                    : null,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            // Expenses Bar
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 500),
-                              curve: Curves.easeOutBack,
-                              width: 14,
-                              height: expHeight.clamp(4.0, 140.0),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: isSelected
-                                      ? [colors.error, colors.errorContainer]
-                                      : [colors.error.withValues(alpha: 0.7), colors.errorContainer.withValues(alpha: 0.8)],
-                                  begin: Alignment.bottomCenter,
-                                  end: Alignment.topCenter,
-                                ),
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-                                boxShadow: isSelected
-                                    ? [
-                                        BoxShadow(
-                                          color: colors.error.withValues(alpha: 0.4),
-                                          blurRadius: 6,
-                                          offset: const Offset(0, -2),
-                                        )
-                                      ]
-                                    : null,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          data['month'] as String,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                            color: isSelected ? colors.primary : Colors.grey,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }),
+                const SizedBox(height: 2),
+                Text(
+                  'Avg Expense: ৳${metrics.avgExpenseTicket.toStringAsFixed(0)}  •  Avg Receipt: ৳${metrics.avgPaymentTicket.toStringAsFixed(0)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                ),
+              ],
             ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '৳${largest.amount.toStringAsFixed(0)}',
+            style: TextStyle(fontWeight: FontWeight.bold, color: colors.error, fontSize: 13.5),
           ),
         ],
       ),
@@ -550,12 +605,11 @@ class _OverviewTabState extends State<OverviewTab> {
   Widget _buildRecentActivityList(AccountingSummary? summary, ColorScheme colors) {
     if (summary == null) return const Center(child: CircularProgressIndicator());
 
-    // Mix payments and expenses together
-    final List<dynamic> combined = [];
-    combined.addAll(summary.recentPayments);
-    combined.addAll(summary.recentExpenses);
+    final List<dynamic> combined = [
+      ...summary.recentPayments,
+      ...summary.recentExpenses,
+    ];
 
-    // Sort by date descending
     combined.sort((a, b) {
       final DateTime dateA = a is FeePayment ? a.paymentDate : (a as ClubExpense).expenseDate;
       final DateTime dateB = b is FeePayment ? b.paymentDate : (b as ClubExpense).expenseDate;
@@ -596,10 +650,14 @@ class _OverviewTabState extends State<OverviewTab> {
             ),
             title: Text(
               item.memberName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             subtitle: Text(
-              'Fee • ${item.month} • ${DateFormat('d MMM, h:mm a').format(item.paymentDate)}',
+              'Fee • ${item.month.isNotEmpty ? item.month : item.paymentType} • ${DateFormat('d MMM, h:mm a').format(item.paymentDate)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11, color: Colors.grey),
             ),
             trailing: Text(
@@ -608,23 +666,26 @@ class _OverviewTabState extends State<OverviewTab> {
             ),
           );
         } else {
+          final exp = item as ClubExpense;
           return ListTile(
             leading: CircleAvatar(
               backgroundColor: colors.error.withValues(alpha: 0.1),
               child: Icon(Icons.arrow_upward, color: colors.error, size: 18),
             ),
             title: Text(
-              item.description,
+              exp.description,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             subtitle: Text(
-              'Expense • ${item.category} • ${DateFormat('d MMM, h:mm a').format(item.expenseDate)}',
+              'Expense • ${exp.category} • ${DateFormat('d MMM, h:mm a').format(exp.expenseDate)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11, color: Colors.grey),
             ),
             trailing: Text(
-              '- ৳ ${item.amount.toStringAsFixed(0)}',
+              '- ৳ ${exp.amount.toStringAsFixed(0)}',
               style: TextStyle(fontWeight: FontWeight.bold, color: colors.error, fontSize: 14),
             ),
           );
