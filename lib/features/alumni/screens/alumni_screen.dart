@@ -26,6 +26,16 @@ class _AlumniScreenState extends State<AlumniScreen> {
   List<String> _sessions = [];
   final List<String> _batches = List.generate(20, (index) => (index + 1).toString());
   final List<String> _years = List.generate(30, (index) => (DateTime.now().year - index).toString());
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _selectedBatchFilter = 'All';
+  String _selectedExpertiseFilter = 'All';
+  bool _mentorsOnly = false;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -54,6 +64,9 @@ class _AlumniScreenState extends State<AlumniScreen> {
     final positionCtrl = TextEditingController(text: existing?.currentPosition ?? '');
     final companyCtrl = TextEditingController(text: existing?.company ?? '');
     final linkedinCtrl = TextEditingController(text: existing?.linkedinUrl ?? '');
+    final githubCtrl = TextEditingController(text: existing?.githubUrl ?? '');
+    final cityCtrl = TextEditingController(text: existing?.city ?? '');
+    final mentorshipBioCtrl = TextEditingController(text: existing?.mentorshipBio ?? '');
     final expertiseCtrl = TextEditingController();
 
     String? selectedBatch = existing?.batch.isNotEmpty == true ? existing?.batch : null;
@@ -169,6 +182,12 @@ class _AlumniScreenState extends State<AlumniScreen> {
                   _f(phoneCtrl, 'Phone', keyboardType: TextInputType.phone),
                   const SizedBox(height: 12),
                   _f(linkedinCtrl, 'LinkedIn Profile URL'),
+                  const SizedBox(height: 12),
+                  _f(githubCtrl, 'GitHub Profile URL'),
+                  const SizedBox(height: 12),
+                  _f(cityCtrl, 'City / Location (e.g. Dhaka, Berlin)'),
+                  const SizedBox(height: 12),
+                  _f(mentorshipBioCtrl, 'Mentorship Bio / Availability'),
                   const SizedBox(height: 16),
                   
                   const Text('Areas of Expertise', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -235,6 +254,9 @@ class _AlumniScreenState extends State<AlumniScreen> {
                           company: companyCtrl.text.trim(),
                           areasOfExpertise: expertiseList,
                           linkedinUrl: linkedinCtrl.text.trim(),
+                          githubUrl: githubCtrl.text.trim(),
+                          city: cityCtrl.text.trim(),
+                          mentorshipBio: mentorshipBioCtrl.text.trim(),
                           isOpenToMentor: isOpenToMentor,
                           isVisible: isVisible,
                           createdByName: existing?.createdByName ?? currentProfile.value.name,
@@ -296,7 +318,136 @@ class _AlumniScreenState extends State<AlumniScreen> {
             return Center(child: Text(state.message));
           } else if (state is AlumniLoaded) {
             final alumni = state.items;
-            visible = isAdmin ? alumni : alumni.where((a) => a.isApproved && a.isVisible).toList();
+            final baseVisible = isAdmin ? alumni : alumni.where((a) => a.isApproved && a.isVisible).toList();
+            final batchOptions = <String>{
+              'All',
+              ...baseVisible.map((a) => a.batch).where((b) => b.isNotEmpty),
+            }.toList()
+              ..sort((a, b) {
+                if (a == 'All') return -1;
+                if (b == 'All') return 1;
+                return (int.tryParse(a) ?? 999).compareTo(int.tryParse(b) ?? 999);
+              });
+            final expertiseOptions = <String>{
+              'All',
+              for (final a in baseVisible) ...a.areasOfExpertise.where((e) => e.trim().isNotEmpty),
+            }.toList();
+
+            visible = baseVisible
+                .where((a) => a.matchesFilter(
+                      query: _searchCtrl.text,
+                      batchFilter: _selectedBatchFilter,
+                      mentorsOnly: _mentorsOnly,
+                      expertiseFilter: _selectedExpertiseFilter,
+                    ))
+                .toList();
+
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: TextField(
+                    controller: _searchCtrl,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'Search alumni by name, company, skill, city...',
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: _searchCtrl.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () => setState(() => _searchCtrl.clear()),
+                            )
+                          : null,
+                      isDense: true,
+                      filled: true,
+                      fillColor: colors.surfaceContainerLow,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    children: [
+                      FilterChip(
+                        avatar: Icon(
+                          Icons.volunteer_activism_outlined,
+                          size: 16,
+                          color: _mentorsOnly ? Colors.white : Colors.green,
+                        ),
+                        label: const Text('Open to Mentor'),
+                        selected: _mentorsOnly,
+                        onSelected: (val) => setState(() => _mentorsOnly = val),
+                      ),
+                      const SizedBox(width: 8),
+                      PopupMenuButton<String>(
+                        onSelected: (val) => setState(() => _selectedBatchFilter = val),
+                        itemBuilder: (_) => batchOptions
+                            .map((b) => PopupMenuItem(
+                                  value: b,
+                                  child: Text(b == 'All' ? 'All Batches' : 'Batch $b'),
+                                ))
+                            .toList(),
+                        child: Chip(
+                          avatar: const Icon(Icons.groups_outlined, size: 16),
+                          label: Text(_selectedBatchFilter == 'All' ? 'Batch: All' : 'Batch $_selectedBatchFilter'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (expertiseOptions.length > 1)
+                        PopupMenuButton<String>(
+                          onSelected: (val) => setState(() => _selectedExpertiseFilter = val),
+                          itemBuilder: (_) => expertiseOptions
+                              .map((e) => PopupMenuItem(value: e, child: Text(e)))
+                              .toList(),
+                          child: Chip(
+                            avatar: const Icon(Icons.psychology_outlined, size: 16),
+                            label: Text(_selectedExpertiseFilter == 'All' ? 'Domain: All' : _selectedExpertiseFilter),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: visible.isEmpty
+                      ? RefreshIndicator(
+                          onRefresh: () async {
+                            context.read<AlumniBloc>().add(const FetchAlumniRequested(forceRefresh: true));
+                          },
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              SizedBox(
+                                height: MediaQuery.of(context).size.height * 0.45,
+                                child: Center(
+                                  child: Text(
+                                    'No alumni match your filters.',
+                                    style: TextStyle(color: colors.onSurface.withValues(alpha: 0.55)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: () async {
+                            context.read<AlumniBloc>().add(const FetchAlumniRequested(forceRefresh: true));
+                          },
+                          child: ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(16),
+                            itemCount: visible.length,
+                            itemBuilder: (context, index) => _buildCard(visible[index]),
+                          ),
+                        ),
+                ),
+              ],
+            );
           }
 
           if (visible.isEmpty) {
@@ -393,6 +544,20 @@ class _AlumniScreenState extends State<AlumniScreen> {
                     Row(
                       children: [
                         Expanded(child: Text(alumni.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                        if (alumni.isOpenToMentor)
+                          Container(
+                            margin: const EdgeInsets.only(right: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: Colors.green.withValues(alpha: 0.4)),
+                            ),
+                            child: const Text(
+                              'MENTOR',
+                              style: TextStyle(color: Colors.green, fontSize: 9, fontWeight: FontWeight.bold),
+                            ),
+                          ),
                         if (!alumni.isApproved)
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -409,12 +574,35 @@ class _AlumniScreenState extends State<AlumniScreen> {
                         '${alumni.currentPosition}${alumni.company.isNotEmpty ? ' at ${alumni.company}' : ''}',
                         style: TextStyle(color: colors.primary, fontSize: 13, fontWeight: FontWeight.w500),
                       ),
-                    if (alumni.session.isNotEmpty || alumni.passingYear.isNotEmpty)
+                    if (alumni.session.isNotEmpty || alumni.passingYear.isNotEmpty || alumni.city.isNotEmpty)
                       Text(
-                        '${alumni.session.isNotEmpty ? 'Session: ${alumni.session}' : ''}'
-                        '${alumni.passingYear.isNotEmpty ? ' • Passed: ${alumni.passingYear}' : ''}',
+                        [
+                          if (alumni.session.isNotEmpty) 'Session: ${alumni.session}',
+                          if (alumni.passingYear.isNotEmpty) 'Passed: ${alumni.passingYear}',
+                          if (alumni.city.isNotEmpty) alumni.city,
+                        ].join(' • '),
                         style: TextStyle(color: colors.onSurface.withValues(alpha: 0.5), fontSize: 12),
                       ),
+                    if (alumni.areasOfExpertise.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: alumni.areasOfExpertise.take(3).map((e) {
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: colors.primary.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              e,
+                              style: TextStyle(fontSize: 10.5, color: colors.primary, fontWeight: FontWeight.w600),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
                     if (isAdmin) ...[
                       const Divider(height: 16, thickness: 0.5),
                       Row(

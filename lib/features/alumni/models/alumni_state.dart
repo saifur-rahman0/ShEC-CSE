@@ -12,6 +12,9 @@ class AlumniItem {
   final String company;
   final List<String> areasOfExpertise;
   final String linkedinUrl;
+  final String githubUrl;
+  final String city;
+  final String mentorshipBio;
   final bool isOpenToMentor;
   final bool isApproved;
   final bool isVisible;
@@ -31,11 +34,40 @@ class AlumniItem {
     this.company = '',
     this.areasOfExpertise = const [],
     this.linkedinUrl = '',
+    this.githubUrl = '',
+    this.city = '',
+    this.mentorshipBio = '',
     this.isOpenToMentor = false,
     this.isApproved = false,
     this.isVisible = true,
     this.createdByName = '',
   });
+
+  bool matchesFilter({
+    String query = '',
+    String batchFilter = 'All',
+    bool mentorsOnly = false,
+    String expertiseFilter = 'All',
+  }) {
+    if (mentorsOnly && !isOpenToMentor) return false;
+    if (batchFilter != 'All' && batch.trim() != batchFilter.trim()) return false;
+    if (expertiseFilter != 'All') {
+      final hasExp = areasOfExpertise.any(
+        (e) => e.toLowerCase().contains(expertiseFilter.toLowerCase()),
+      );
+      if (!hasExp) return false;
+    }
+
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+
+    return name.toLowerCase().contains(q) ||
+        company.toLowerCase().contains(q) ||
+        currentPosition.toLowerCase().contains(q) ||
+        city.toLowerCase().contains(q) ||
+        batch.toLowerCase().contains(q) ||
+        areasOfExpertise.any((e) => e.toLowerCase().contains(q));
+  }
 
   factory AlumniItem.fromJson(Map<String, dynamic> json) {
     final expertiseRaw = json['areas_of_expertise'];
@@ -60,6 +92,9 @@ class AlumniItem {
       company: json['company'] as String? ?? '',
       areasOfExpertise: expertise,
       linkedinUrl: json['linkedin_url'] as String? ?? '',
+      githubUrl: json['github_url'] as String? ?? '',
+      city: json['city'] as String? ?? '',
+      mentorshipBio: json['mentorship_bio'] as String? ?? '',
       isOpenToMentor: json['is_open_to_mentor'] as bool? ?? false,
       isApproved: json['is_approved'] as bool? ?? false,
       isVisible: json['is_visible'] as bool? ?? true,
@@ -81,6 +116,9 @@ class AlumniItem {
       'company': company,
       'areas_of_expertise': areasOfExpertise,
       'linkedin_url': linkedinUrl,
+      if (githubUrl.isNotEmpty) 'github_url': githubUrl,
+      if (city.isNotEmpty) 'city': city,
+      if (mentorshipBio.isNotEmpty) 'mentorship_bio': mentorshipBio,
       'is_open_to_mentor': isOpenToMentor,
       'is_approved': isApproved,
       'is_visible': isVisible,
@@ -88,4 +126,3 @@ class AlumniItem {
     };
   }
 }
-

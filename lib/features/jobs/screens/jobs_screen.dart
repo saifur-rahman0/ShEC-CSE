@@ -59,7 +59,10 @@ class _JobsScreenState extends State<JobsScreen> {
     final applyUrlController = TextEditingController(text: existingJob?.applyUrl ?? '');
     
     String? selectedJobType = existingJob?.jobType ?? 'Full Time';
+    final profile = currentProfile.value;
+    final bool isAlumniPoster = profile.isAlumni;
     bool isVisible = existingJob?.isVisible ?? true;
+    bool isReferral = existingJob?.isReferral ?? isAlumniPoster;
     final formKey = GlobalKey<FormState>();
 
     showModalBottomSheet(
@@ -185,11 +188,22 @@ class _JobsScreenState extends State<JobsScreen> {
                             
                             Container(
                               padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(color: colors.primaryContainer.withOpacity(0.2), borderRadius: BorderRadius.circular(12)),
-                              child: SwitchListTile(
-                                title: const Text('Visible to Public Members', style: TextStyle(fontWeight: FontWeight.w600)),
-                                value: isVisible,
-                                onChanged: (val) => setModalState(() => isVisible = val),
+                              decoration: BoxDecoration(color: colors.primaryContainer.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(12)),
+                              child: Column(
+                                children: [
+                                  SwitchListTile(
+                                    title: const Text('Alumni Referral Available', style: TextStyle(fontWeight: FontWeight.w600)),
+                                    subtitle: const Text('Highlight that an alumni can refer applicants', style: TextStyle(fontSize: 11.5)),
+                                    value: isReferral,
+                                    onChanged: (val) => setModalState(() => isReferral = val),
+                                  ),
+                                  if (profile.role != UserRole.student)
+                                    SwitchListTile(
+                                      title: const Text('Visible to Public Members', style: TextStyle(fontWeight: FontWeight.w600)),
+                                      value: isVisible,
+                                      onChanged: (val) => setModalState(() => isVisible = val),
+                                    ),
+                                ],
                               ),
                             ),
                             const SizedBox(height: 32),
@@ -213,6 +227,8 @@ class _JobsScreenState extends State<JobsScreen> {
                                     description: descriptionController.text.trim(),
                                     applyUrl: applyUrlController.text.trim(),
                                     isVisible: isVisible,
+                                    isReferral: isReferral,
+                                    referredBy: isReferral ? (existingJob?.referredBy.isNotEmpty == true ? existingJob!.referredBy : profile.name) : '',
                                     createdByName: existingJob?.createdByName ?? currentProfile.value.name,
                                   );
                                   
@@ -340,12 +356,13 @@ class _JobsScreenState extends State<JobsScreen> {
                   ),
                 ),
               ),
-              floatingActionButton: isStaff
-                  ? FloatingActionButton(
+              floatingActionButton: (isStaff || (profile.isAlumni && profile.isApproved))
+                  ? FloatingActionButton.extended(
                       key: _addJobFabKey,
-                      tooltip: 'Post a new job',
+                      tooltip: isStaff ? 'Post a new job' : 'Refer a job opportunity',
                       onPressed: () => _showJobForm(context),
-                      child: const Icon(Icons.add),
+                      icon: const Icon(Icons.add),
+                      label: Text(isStaff ? 'Post Job' : 'Refer Job'),
                     )
                   : const SizedBox.shrink(),
             ),
@@ -449,6 +466,16 @@ class _JobsScreenState extends State<JobsScreen> {
                                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                                       ),
                                     ),
+                                    if (job.isReferral)
+                                      Container(
+                                        margin: const EdgeInsets.only(right: 6),
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.purple.withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: const Text('REFERRAL', style: TextStyle(color: Colors.purple, fontSize: 10, fontWeight: FontWeight.bold)),
+                                      ),
                                     if (!job.isApproved)
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

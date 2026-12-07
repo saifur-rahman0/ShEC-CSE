@@ -216,7 +216,11 @@ class AlumniDetailScreen extends StatelessWidget {
                     const SizedBox(height: 16),
                     _infoTile(colors, Icons.badge_outlined, 'Current Position', alumni.currentPosition),
                     _infoTile(colors, Icons.business_outlined, 'Company', alumni.company),
+                    if (alumni.city.isNotEmpty)
+                      _infoTile(colors, Icons.location_on_outlined, 'Location', alumni.city),
                     _infoTile(colors, Icons.psychology_outlined, 'Expertise', alumni.areasOfExpertise.join(', ')),
+                    if (alumni.mentorshipBio.isNotEmpty)
+                      _infoTile(colors, Icons.volunteer_activism_outlined, 'Mentorship Focus', alumni.mentorshipBio),
 
                     const SizedBox(height: 32),
                     _sectionTitle(colors, 'Academic Background'),
@@ -254,6 +258,15 @@ class AlumniDetailScreen extends StatelessWidget {
                         'LinkedIn',
                         alumni.linkedinUrl,
                         () => _launch(alumni.linkedinUrl),
+                      ),
+                    if (alumni.githubUrl.isNotEmpty)
+                      _contactCard(
+                        context,
+                        colors,
+                        Icons.code_rounded,
+                        'GitHub',
+                        alumni.githubUrl,
+                        () => _launch(alumni.githubUrl),
                       ),
                   ],
                 ),

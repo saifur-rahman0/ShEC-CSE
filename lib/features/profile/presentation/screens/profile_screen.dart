@@ -33,6 +33,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController _classRollController;
   late TextEditingController _phoneController;
   late TextEditingController _duRegController;
+  late TextEditingController _codeforcesController;
+  late TextEditingController _vjudgeController;
 
   String? _selectedSession;
   String? _selectedBatch;
@@ -56,6 +58,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _selectedBatch = profile.batch.isNotEmpty ? profile.batch : null;
     _phoneController = TextEditingController(text: profile.phone);
     _duRegController = TextEditingController(text: profile.duRegNo);
+    _codeforcesController = TextEditingController(text: profile.codeforcesHandle);
+    _vjudgeController = TextEditingController(text: profile.vjudgeHandle);
     _imageUrl = profile.imagePath;
 
     _checkLostData();
@@ -96,6 +100,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _classRollController.dispose();
     _phoneController.dispose();
     _duRegController.dispose();
+    _codeforcesController.dispose();
+    _vjudgeController.dispose();
     super.dispose();
   }
 
@@ -157,6 +163,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         batch: isSuperuser ? (_selectedBatch ?? profile.batch) : profile.batch,
         phone: isSuperuser ? _phoneController.text.trim() : profile.phone,
         duRegNo: isSuperuser ? _duRegController.text.trim() : profile.duRegNo,
+        codeforcesHandle: _codeforcesController.text.trim(),
+        vjudgeHandle: _vjudgeController.text.trim(),
       );
 
       context.read<AuthBloc>().add(
@@ -489,6 +497,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 16),
                   
+                  _buildCardSection(
+                    title: 'Competitive Programming Handles',
+                    icon: Icons.code_rounded,
+                    children: [
+                      TextFormField(
+                        controller: _codeforcesController,
+                        decoration: _inputDecoration('Codeforces Handle (Optional)', Icons.leaderboard_outlined),
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _vjudgeController,
+                        decoration: _inputDecoration('VJudge Handle (Optional)', Icons.terminal_outlined),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
                   _buildCardSection(
                     title: 'Security',
                     icon: Icons.security,

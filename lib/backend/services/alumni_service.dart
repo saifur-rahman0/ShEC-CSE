@@ -71,7 +71,19 @@ class AlumniService {
     data['is_approved'] = isSuperUser;
     data['created_by_name'] = profile.name;
 
-    final response = await _client.from('alumni').insert(data).select().single();
+    Map<String, dynamic> response;
+    try {
+      response = await _client.from('alumni').insert(data).select().single();
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST204') {
+        data.remove('github_url');
+        data.remove('city');
+        data.remove('mentorship_bio');
+        response = await _client.from('alumni').insert(data).select().single();
+      } else {
+        rethrow;
+      }
+    }
     final newItem = AlumniItem.fromJson(response);
     _alumniItems = List.from(_alumniItems)..insert(0, newItem);
     _alumniStreamController.add(_alumniItems);
@@ -86,7 +98,18 @@ class AlumniService {
     }
     final data = item.toJson();
     data.remove('is_approved');
-    await _client.from('alumni').update(data).eq('id', item.id);
+    try {
+      await _client.from('alumni').update(data).eq('id', item.id);
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST204') {
+        data.remove('github_url');
+        data.remove('city');
+        data.remove('mentorship_bio');
+        await _client.from('alumni').update(data).eq('id', item.id);
+      } else {
+        rethrow;
+      }
+    }
     CacheService.invalidate(CacheKeys.alumni);
     await fetchAlumni(forceRefresh: true);
   }

@@ -72,11 +72,26 @@ class JobService {
     data['is_visible'] = true;
     data['created_by_name'] = profile.name;
     
-    final response = await _client
-        .from('jobs')
-        .insert(data)
-        .select()
-        .single();
+    Map<String, dynamic> response;
+    try {
+      response = await _client
+          .from('jobs')
+          .insert(data)
+          .select()
+          .single();
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST204') {
+        data.remove('is_referral');
+        data.remove('referred_by');
+        response = await _client
+            .from('jobs')
+            .insert(data)
+            .select()
+            .single();
+      } else {
+        rethrow;
+      }
+    }
 
     final newJob = JobItem.fromJson(response);
     _jobItems = List.from(_jobItems)..insert(0, newJob);
@@ -100,10 +115,23 @@ class JobService {
     final data = job.toJson();
     data.remove('is_approved'); // Don't overwrite existing status on normal edit
     
-    await _client
-        .from('jobs')
-        .update(data)
-        .eq('id', job.id);
+    try {
+      await _client
+          .from('jobs')
+          .update(data)
+          .eq('id', job.id);
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST204') {
+        data.remove('is_referral');
+        data.remove('referred_by');
+        await _client
+            .from('jobs')
+            .update(data)
+            .eq('id', job.id);
+      } else {
+        rethrow;
+      }
+    }
         
     CacheService.invalidate(CacheKeys.jobsRecommended);
     await fetchJobs(forceRefresh: true);

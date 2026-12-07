@@ -208,6 +208,8 @@ class AuthService {
         isAlumni: data['is_alumni'] ?? false,
         streakCount: streakCount,
         streakUpdated: streakUpdated,
+        codeforcesHandle: data['codeforces_handle'] ?? '',
+        vjudgeHandle: data['vjudge_handle'] ?? '',
       );
 
       currentProfile.value = profile;
@@ -298,6 +300,8 @@ class AuthService {
         designation: data['designation'] ?? 'Student',
         isApproved: data['is_approved'] ?? false,
         isAlumni: data['is_alumni'] ?? false,
+        codeforcesHandle: data['codeforces_handle'] ?? '',
+        vjudgeHandle: data['vjudge_handle'] ?? '',
       ));
     }
 
@@ -342,7 +346,7 @@ class AuthService {
       throw Exception('Network connection required');
     }
 
-    await _client.from('profiles').update({
+    final payload = {
       'first_name': profile.firstName,
       'last_name': profile.lastName,
       'university_id': profile.universityId,
@@ -352,7 +356,21 @@ class AuthService {
       'phone': profile.phone,
       'profile_pic': profile.imagePath, 
       'du_reg': profile.duRegNo,
-    }).eq('id', profile.id);
+      'codeforces_handle': profile.codeforcesHandle,
+      'vjudge_handle': profile.vjudgeHandle,
+    };
+
+    try {
+      await _client.from('profiles').update(payload).eq('id', profile.id);
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST204') {
+        payload.remove('codeforces_handle');
+        payload.remove('vjudge_handle');
+        await _client.from('profiles').update(payload).eq('id', profile.id);
+      } else {
+        rethrow;
+      }
+    }
   }
 
   static Future<void> approveUser(String userId) async {

@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:ShEC_CSE/backend/services/cp_leaderboard_service.dart';
+import 'package:ShEC_CSE/backend/services/notification_service.dart';
+import 'package:ShEC_CSE/core/utils/validation_rules.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
+import 'package:ShEC_CSE/features/profile/presentation/screens/profile_screen.dart';
 import '../models/contest_state.dart';
 import '../presentation/bloc/contest_bloc.dart';
 import '../presentation/bloc/contest_event.dart';
 import '../presentation/bloc/contest_state.dart';
-import 'package:ShEC_CSE/core/utils/validation_rules.dart';
 
 class ContestsScreen extends StatefulWidget {
   const ContestsScreen({super.key});
@@ -16,10 +20,79 @@ class ContestsScreen extends StatefulWidget {
 }
 
 class _ContestsScreenState extends State<ContestsScreen> {
+  static const String _remindersKey = 'contest_reminders';
+
+  Set<String> _remindedContestIds = {};
+  List<CpCoderEntry> _leaderboard = [];
+  bool _isLoadingLeaderboard = false;
+
   @override
   void initState() {
     super.initState();
     context.read<ContestBloc>().add(const FetchContestsRequested(forceRefresh: true));
+    _loadReminders();
+    _loadLeaderboard();
+  }
+
+  Future<void> _loadReminders() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_remindersKey) ?? [];
+      if (mounted) {
+        setState(() => _remindedContestIds = list.toSet());
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleReminder(ContestItem item) async {
+    final isCurrentlySet = _remindedContestIds.contains(item.id);
+    final updated = Set<String>.from(_remindedContestIds);
+    if (isCurrentlySet) {
+      updated.remove(item.id);
+    } else {
+      updated.add(item.id);
+    }
+    setState(() => _remindedContestIds = updated);
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_remindersKey, updated.toList());
+    } catch (_) {}
+
+    if (!isCurrentlySet) {
+      await NotificationService.showNotification(
+        id: item.id.hashCode,
+        title: 'Contest Reminder Set: ${item.title}',
+        body: '${item.platform}${item.date.isNotEmpty ? ' • ${item.date}' : ''}',
+        category: 'contests',
+      );
+      if (mounted) {
+        _showToast(context, 'Reminder saved for ${item.title}!', isError: false);
+      }
+    } else if (mounted) {
+      _showToast(context, 'Reminder removed for ${item.title}.', isError: false);
+    }
+  }
+
+  Future<void> _loadLeaderboard({bool forceRefresh = false}) async {
+    if (mounted) setState(() => _isLoadingLeaderboard = true);
+    final entries = await CpLeaderboardService.fetchLeaderboard(forceRefresh: forceRefresh);
+    if (mounted) {
+      setState(() {
+        _leaderboard = entries;
+        _isLoadingLeaderboard = false;
+      });
+    }
+  }
+
+  Color _cfRankColor(int rating) {
+    if (rating >= 2400) return Colors.red;
+    if (rating >= 2100) return Colors.deepOrange;
+    if (rating >= 1900) return Colors.purple;
+    if (rating >= 1600) return Colors.blue;
+    if (rating >= 1400) return Colors.cyan.shade700;
+    if (rating >= 1200) return Colors.green;
+    return Colors.grey;
   }
 
   Future<void> _launchURL(String urlString) async {
@@ -132,7 +205,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
                         child: ElevatedButton(
                           onPressed: () async {
                             if (!formKey.currentState!.validate()) return;
-                            
+
                             final messenger = ScaffoldMessenger.of(context);
                             Navigator.pop(modalContext);
                             try {
@@ -147,7 +220,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
                                 isVisible: isVisible,
                                 createdByName: existingItem?.createdByName ?? currentProfile.value.name,
                               );
-  
+
                               if (existingItem == null) {
                                 contestBloc.add(AddContestRequested(item: item));
                                 if (mounted) messenger.showSnackBar(const SnackBar(content: Text('Contest added')));
@@ -178,65 +251,199 @@ class _ContestsScreenState extends State<ContestsScreen> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        elevation: 0,
-        title: const Text('Contests'),
-      ),
-      body: BlocBuilder<ContestBloc, ContestState>(
-        builder: (context, state) {
-          final isAdmin = currentProfile.value.role != UserRole.student;
-          List<ContestItem> visibleItems = [];
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          elevation: 0,
+          title: const Text('CPC Arena'),
+          bottom: const TabBar(
+            tabs: [
+              Tab(icon: Icon(Icons.emoji_events_outlined, size: 18), text: 'Contests'),
+              Tab(icon: Icon(Icons.leaderboard_outlined, size: 18), text: 'CPC Leaderboard'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            // ── Tab 1: Contests List ──────────────────────────────────────────
+            BlocBuilder<ContestBloc, ContestState>(
+              builder: (context, state) {
+                final isAdmin = currentProfile.value.role != UserRole.student;
+                List<ContestItem> visibleItems = [];
 
-          if (state is ContestLoading || state is ContestInitial) {
-            return const Center(child: CircularProgressIndicator());
-          } else if (state is ContestError) {
-            return Center(child: Text(state.message));
-          } else if (state is ContestLoaded) {
-            visibleItems = state.items.where((j) {
-              if (isAdmin) return true;
-              return j.isApproved && j.isVisible;
-            }).toList();
-          }
+                if (state is ContestLoading || state is ContestInitial) {
+                  return const Center(child: CircularProgressIndicator());
+                } else if (state is ContestError) {
+                  return Center(child: Text(state.message));
+                } else if (state is ContestLoaded) {
+                  visibleItems = state.items.where((j) {
+                    if (isAdmin) return true;
+                    return j.isApproved && j.isVisible;
+                  }).toList();
+                }
 
-          if (visibleItems.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.emoji_events_outlined, size: 64, color: colors.onSurface.withValues(alpha: 0.1)),
-                  const SizedBox(height: 16),
-                  Text('No upcoming contests.', style: TextStyle(color: colors.onSurface.withValues(alpha: 0.4))),
-                ],
-              ),
-            );
-          }
+                if (visibleItems.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.emoji_events_outlined, size: 64, color: colors.onSurface.withValues(alpha: 0.1)),
+                        const SizedBox(height: 16),
+                        Text('No upcoming contests.', style: TextStyle(color: colors.onSurface.withValues(alpha: 0.4))),
+                      ],
+                    ),
+                  );
+                }
 
-          return RefreshIndicator(
-            onRefresh: () async {
-              context.read<ContestBloc>().add(const FetchContestsRequested(forceRefresh: true));
-            },
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16.0),
-              itemCount: visibleItems.length,
-              itemBuilder: (context, index) => _buildContestCard(visibleItems[index]),
+                return RefreshIndicator(
+                  onRefresh: () async {
+                    context.read<ContestBloc>().add(const FetchContestsRequested(forceRefresh: true));
+                  },
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(16.0),
+                    itemCount: visibleItems.length,
+                    itemBuilder: (context, index) => _buildContestCard(visibleItems[index]),
+                  ),
+                );
+              },
             ),
-          );
-        },
+
+            // ── Tab 2: Codeforces / CPC Leaderboard ───────────────────────────
+            _buildLeaderboardTab(colors),
+          ],
+        ),
+        floatingActionButton: ValueListenableBuilder<ProfileData>(
+          valueListenable: currentProfile,
+          builder: (context, profile, _) {
+            if (profile.role != UserRole.student) {
+              return FloatingActionButton(
+                onPressed: () => _showForm(context),
+                child: const Icon(Icons.add),
+              );
+            }
+            return const SizedBox.shrink();
+          },
+        ),
       ),
-      floatingActionButton: ValueListenableBuilder<ProfileData>(
-        valueListenable: currentProfile,
-        builder: (context, profile, _) {
-          if (profile.role != UserRole.student) {
-            return FloatingActionButton(
-              onPressed: () => _showForm(context),
-              child: const Icon(Icons.add),
-            );
-          }
-          return const SizedBox.shrink();
-        },
-      ),
+    );
+  }
+
+  Widget _buildLeaderboardTab(ColorScheme colors) {
+    final myCfHandle = currentProfile.value.codeforcesHandle;
+
+    return RefreshIndicator(
+      onRefresh: () => _loadLeaderboard(forceRefresh: true),
+      child: _isLoadingLeaderboard && _leaderboard.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (myCfHandle.isEmpty)
+                  Card(
+                    elevation: 0,
+                    color: colors.primary.withValues(alpha: 0.08),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: colors.primary.withValues(alpha: 0.25)),
+                    ),
+                    margin: const EdgeInsets.only(bottom: 16),
+                    child: ListTile(
+                      leading: Icon(Icons.link_rounded, color: colors.primary),
+                      title: const Text(
+                        'Link your Codeforces Handle',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                      subtitle: const Text(
+                        'Add your Codeforces or VJudge handle in Profile to join the CPC Leaderboard.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: TextButton(
+                        onPressed: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                          );
+                          _loadLeaderboard(forceRefresh: true);
+                        },
+                        child: const Text('Link'),
+                      ),
+                    ),
+                  ),
+                if (_leaderboard.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 64),
+                    child: Column(
+                      children: [
+                        Icon(Icons.leaderboard_outlined, size: 60, color: colors.onSurface.withValues(alpha: 0.2)),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No Codeforces handles linked yet.',
+                          style: TextStyle(color: colors.onSurface.withValues(alpha: 0.5)),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ..._leaderboard.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final coder = entry.value;
+                    final rankColor = _cfRankColor(coder.rating);
+                    return Card(
+                      elevation: 0,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(color: colors.outline.withValues(alpha: 0.12)),
+                      ),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: rankColor.withValues(alpha: 0.15),
+                          child: Text(
+                            '#${idx + 1}',
+                            style: TextStyle(color: rankColor, fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                        ),
+                        title: Text(
+                          coder.name,
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        subtitle: Text(
+                          [
+                            if (coder.codeforcesHandle.isNotEmpty) 'CF: ${coder.codeforcesHandle}',
+                            if (coder.vjudgeHandle.isNotEmpty) 'VJ: ${coder.vjudgeHandle}',
+                            if (coder.batch.isNotEmpty) 'Batch ${coder.batch}',
+                          ].join(' • '),
+                          style: TextStyle(fontSize: 12, color: colors.onSurface.withValues(alpha: 0.65)),
+                        ),
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              coder.rating > 0 ? '${coder.rating}' : 'Unrated',
+                              style: TextStyle(
+                                color: rankColor,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                            ),
+                            if (coder.maxRating > 0)
+                              Text(
+                                'Max ${coder.maxRating}',
+                                style: TextStyle(fontSize: 10.5, color: colors.onSurface.withValues(alpha: 0.5)),
+                              ),
+                          ],
+                        ),
+                        onTap: coder.codeforcesHandle.isNotEmpty
+                            ? () => _launchURL('https://codeforces.com/profile/${coder.codeforcesHandle}')
+                            : null,
+                      ),
+                    );
+                  }),
+              ],
+            ),
     );
   }
 
@@ -244,6 +451,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
     final colors = Theme.of(context).colorScheme;
     final isAdmin = currentProfile.value.role != UserRole.student;
     final isSuperUser = currentProfile.value.designation == 'President' || currentProfile.value.designation == 'Vice President';
+    final isReminded = _remindedContestIds.contains(item.id);
     const contestIconColor = Colors.orange;
 
     return Card(
@@ -274,18 +482,19 @@ class _ContestsScreenState extends State<ContestsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                       Row(
-                        children: [
-                          Expanded(child: Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18))),
-                          if (isAdmin) ...[
-                            // Removed PopupMenuButton from card header
-                          ],
-                        ],
-                      ),
+                      Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                       const SizedBox(height: 4),
                       Text(item.platform, style: TextStyle(color: colors.primary, fontWeight: FontWeight.w600, fontSize: 14)),
                     ],
                   ),
+                ),
+                IconButton(
+                  tooltip: isReminded ? 'Remove reminder' : 'Set reminder',
+                  icon: Icon(
+                    isReminded ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+                    color: isReminded ? Colors.orange : colors.onSurface.withValues(alpha: 0.45),
+                  ),
+                  onPressed: () => _toggleReminder(item),
                 ),
               ],
             ),
@@ -308,7 +517,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
                 Text(item.date, style: TextStyle(color: colors.onSurface.withValues(alpha: 0.6), fontSize: 12)),
                 const Spacer(),
                 if (!item.isApproved)
-                   const Text('PENDING', style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
+                  const Text('PENDING', style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
               ],
             ),
             if (isAdmin) ...[

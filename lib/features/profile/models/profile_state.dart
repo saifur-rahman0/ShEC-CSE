@@ -25,6 +25,8 @@ class ProfileData {
   final bool isAlumni;
   final int streakCount;
   final DateTime? streakUpdated;
+  final String codeforcesHandle;
+  final String vjudgeHandle;
 
   ProfileData({
     this.id = '',
@@ -45,6 +47,8 @@ class ProfileData {
     this.isAlumni = false,
     this.streakCount = 0,
     this.streakUpdated,
+    this.codeforcesHandle = '',
+    this.vjudgeHandle = '',
   });
 
   // Combined Identifier replacing the old class_id
@@ -71,6 +75,8 @@ class ProfileData {
     bool? isAlumni,
     int? streakCount,
     DateTime? streakUpdated,
+    String? codeforcesHandle,
+    String? vjudgeHandle,
   }) {
     return ProfileData(
       id: id ?? this.id,
@@ -91,6 +97,8 @@ class ProfileData {
       isAlumni: isAlumni ?? this.isAlumni,
       streakCount: streakCount ?? this.streakCount,
       streakUpdated: streakUpdated ?? this.streakUpdated,
+      codeforcesHandle: codeforcesHandle ?? this.codeforcesHandle,
+      vjudgeHandle: vjudgeHandle ?? this.vjudgeHandle,
     );
   }
 
@@ -114,6 +122,8 @@ class ProfileData {
       'is_alumni': isAlumni,
       'streak_count': streakCount,
       'streak_updated': streakUpdated?.toIso8601String(),
+      'codeforces_handle': codeforcesHandle,
+      'vjudge_handle': vjudgeHandle,
     };
   }
 
@@ -146,6 +156,8 @@ class ProfileData {
       streakUpdated: json['streak_updated'] != null 
           ? DateTime.tryParse(json['streak_updated'] as String) 
           : null,
+      codeforcesHandle: json['codeforces_handle'] ?? '',
+      vjudgeHandle: json['vjudge_handle'] ?? '',
     );
   }
 }

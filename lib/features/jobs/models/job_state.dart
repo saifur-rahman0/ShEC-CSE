@@ -10,6 +10,8 @@ class JobItem {
   bool isStarred;
   final bool isApproved;
   final bool isVisible;
+  final bool isReferral;
+  final String referredBy;
   final String createdByName;
   final String description;
   final String applyUrl;
@@ -25,6 +27,8 @@ class JobItem {
     this.isStarred = false,
     this.isApproved = false,
     this.isVisible = true,
+    this.isReferral = false,
+    this.referredBy = '',
     this.createdByName = '',
     this.description = '',
     this.applyUrl = '',
@@ -42,6 +46,8 @@ class JobItem {
       isStarred: json['is_starred'] as bool? ?? false,
       isApproved: json['is_approved'] as bool? ?? false,
       isVisible: json['is_visible'] as bool? ?? true,
+      isReferral: json['is_referral'] as bool? ?? false,
+      referredBy: json['referred_by'] as String? ?? '',
       createdByName: json['created_by_name'] as String? ?? '',
       description: json['description'] as String? ?? '',
       applyUrl: json['apply_url'] as String? ?? '',
@@ -59,6 +65,8 @@ class JobItem {
       'is_starred': isStarred,
       'is_approved': isApproved,
       'is_visible': isVisible,
+      if (isReferral) 'is_referral': isReferral,
+      if (referredBy.isNotEmpty) 'referred_by': referredBy,
       'created_by_name': createdByName,
       'description': description,
       'apply_url': applyUrl,
@@ -76,6 +84,8 @@ class JobItem {
     bool? isStarred,
     bool? isApproved,
     bool? isVisible,
+    bool? isReferral,
+    String? referredBy,
     String? createdByName,
     String? description,
     String? applyUrl,
@@ -91,10 +101,11 @@ class JobItem {
       isStarred: isStarred ?? this.isStarred,
       isApproved: isApproved ?? this.isApproved,
       isVisible: isVisible ?? this.isVisible,
+      isReferral: isReferral ?? this.isReferral,
+      referredBy: referredBy ?? this.referredBy,
       createdByName: createdByName ?? this.createdByName,
       description: description ?? this.description,
       applyUrl: applyUrl ?? this.applyUrl,
     );
   }
 }
-
