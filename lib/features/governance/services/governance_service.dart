@@ -280,8 +280,54 @@ class GovernanceService {
     }
   }
 
-  static Future<void> castElectionVotesBatch(List<Map<String, dynamic>> votesData, List<String> candidateIds) async {
+  static Future<int> fetchTotalApprovedVoterCount() async {
     try {
+      final response = await _client
+          .from('profiles')
+          .select('id')
+          .eq('is_approved', true);
+      return (response as List).length;
+    } catch (e) {
+      debugPrint('Error fetching total approved voter count: $e');
+      return 0;
+    }
+  }
+
+  /// Estimates voter turnout from max votes cast across positions in an election.
+  static ({int votersCast, double percentage}) computeElectionTurnout(
+    Election election,
+    int totalEligibleVoters,
+  ) {
+    int maxPositionVotes = 0;
+    for (final pos in election.positions) {
+      final posSum = pos.candidates.fold<int>(0, (sum, c) => sum + c.voteCount);
+      if (posSum > maxPositionVotes) {
+        maxPositionVotes = posSum;
+      }
+    }
+    if (totalEligibleVoters <= 0) {
+      return (votersCast: maxPositionVotes, percentage: 0.0);
+    }
+    final pct = ((maxPositionVotes / totalEligibleVoters) * 100).clamp(0.0, 100.0);
+    return (votersCast: maxPositionVotes, percentage: pct);
+  }
+
+  static Future<void> castElectionVotesBatch(List<Map<String, dynamic>> votesData, List<String> candidateIds) async {
+    if (votesData.isEmpty) return;
+    try {
+      final voterId = votesData.first['voter_id'] as String?;
+      final positionIds = votesData.map((v) => v['position_id'] as String).toList();
+      if (voterId != null && positionIds.isNotEmpty) {
+        final existing = await _client
+            .from('election_votes')
+            .select('id')
+            .eq('voter_id', voterId)
+            .inFilter('position_id', positionIds);
+        if ((existing as List).isNotEmpty) {
+          throw Exception('You have already cast your ballot for this election.');
+        }
+      }
+
       await _client.from('election_votes').insert(votesData);
 
       // Increment vote counts atomically via RPC, falling back to direct update if RPC is not deployed yet.

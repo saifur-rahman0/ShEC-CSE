@@ -1,8 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:ShEC_CSE/backend/services/activity_service.dart';
 import 'package:ShEC_CSE/core/services/image_processing_service.dart';
+import 'package:ShEC_CSE/core/utils/csv_export_utils.dart';
 import 'package:image_cropper/image_cropper.dart';
 import '../../../backend/services/alumni_service.dart';
 import '../../../backend/services/auth_service.dart';
@@ -286,6 +289,104 @@ class _AlumniScreenState extends State<AlumniScreen> {
     );
   }
 
+  void _showBulkCsvImportDialog() {
+    final csvCtrl = TextEditingController();
+    bool isImporting = false;
+    int previewCount = 0;
+
+    const sampleCsv =
+        'name,batch,session,passing_year,company,current_position,email,phone,city,open_to_mentor\n'
+        'Tariq Hasan,3,2018-2019,2023,Delivery Hero,Backend Engineer,tariq@example.com,01700000000,Berlin,true';
+
+    showDialog(
+      context: context,
+      barrierDismissible: !isImporting,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            title: const Text('Bulk Import Alumni (CSV)'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Paste CSV rows below. Columns:\nname, batch, session, passing_year, company, current_position, email, phone, city, open_to_mentor',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(const ClipboardData(text: sampleCsv));
+                      _showToast('Sample CSV copied to clipboard!', isError: false);
+                    },
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: const Text('Copy Sample CSV'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: csvCtrl,
+                    maxLines: 7,
+                    onChanged: (val) {
+                      final parsed = CsvExportUtils.parseAlumniCsv(val);
+                      setDialogState(() => previewCount = parsed.length);
+                    },
+                    decoration: const InputDecoration(
+                      hintText: 'Paste CSV rows here...',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Detected $previewCount alumni record${previewCount == 1 ? '' : 's'}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isImporting ? null : () => Navigator.pop(dialogCtx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: isImporting || previewCount == 0
+                    ? null
+                    : () async {
+                        setDialogState(() => isImporting = true);
+                        final items = CsvExportUtils.parseAlumniCsv(csvCtrl.text);
+                        int imported = 0;
+                        for (final item in items) {
+                          try {
+                            await AlumniService.addAlumni(item);
+                            imported++;
+                          } catch (e) {
+                            debugPrint('Bulk alumni import failed for ${item.name}: $e');
+                          }
+                        }
+                        await ActivityService.log(
+                          action: 'created',
+                          module: 'alumni',
+                          entityTitle: 'Bulk CSV Import ($imported alumni)',
+                        );
+                        if (dialogCtx.mounted) {
+                          Navigator.pop(dialogCtx);
+                        }
+                        if (!mounted) return;
+                        context.read<AlumniBloc>().add(const FetchAlumniRequested(forceRefresh: true));
+                        _showToast('Imported $imported of ${items.length} alumni!', isError: imported == 0);
+                      },
+                child: isImporting
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Text('Import ($previewCount)'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _f(TextEditingController ctrl, String label, {TextInputType? keyboardType}) {
     return TextField(
       controller: ctrl,
@@ -305,6 +406,22 @@ class _AlumniScreenState extends State<AlumniScreen> {
           backgroundColor: Colors.transparent,
           elevation: 0,
           title: const Text('Alumni'),
+          actions: [
+            ValueListenableBuilder<ProfileData>(
+              valueListenable: currentProfile,
+              builder: (context, profile, _) {
+                final canImport = profile.role == UserRole.superUser ||
+                    (profile.role == UserRole.committeeMember &&
+                        (PermissionsService.currentPermissions.value?.canManageAlumni ?? false));
+                if (!canImport) return const SizedBox.shrink();
+                return IconButton(
+                  icon: const Icon(Icons.upload_file_rounded),
+                  tooltip: 'Bulk Import CSV',
+                  onPressed: _showBulkCsvImportDialog,
+                );
+              },
+            ),
+          ],
         ),
       body: BlocBuilder<AlumniBloc, AlumniState>(
         builder: (context, state) {

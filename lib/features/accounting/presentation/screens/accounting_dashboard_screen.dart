@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:ShEC_CSE/core/utils/csv_export_utils.dart';
+import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 import '../bloc/accounting_bloc.dart';
 import '../bloc/accounting_event.dart';
 import '../bloc/accounting_state.dart';
@@ -44,6 +50,90 @@ class _AccountingDashboardScreenState extends State<AccountingDashboardScreen> {
 
   void _loadData() {
     context.read<AccountingBloc>().add(FetchAccountingDataRequested());
+  }
+
+  Future<void> _exportAccountingPdf(BuildContext context) async {
+    final state = context.read<AccountingBloc>().state;
+    if (state is! AccountingDataLoaded) {
+      SnackBarUtils.showInfo(context, 'Wait for accounting data to load first.');
+      return;
+    }
+    final summary = state.summary;
+    final df = DateFormat('dd MMM yyyy');
+    final pdf = pw.Document();
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        build: (_) => [
+          pw.Text('ShEC CPC — Financial Ledger Report',
+              style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 4),
+          pw.Text('Generated on ${df.format(DateTime.now())}',
+              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+          pw.SizedBox(height: 16),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text('Total Collection: BDT ${summary.totalCollection.toStringAsFixed(2)}',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+              pw.Text('Total Expenses: BDT ${summary.totalExpenses.toStringAsFixed(2)}',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+              pw.Text('Balance: BDT ${summary.currentBalance.toStringAsFixed(2)}',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+            ],
+          ),
+          pw.SizedBox(height: 18),
+          pw.Text('Recent Fee Collections', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 6),
+          pw.TableHelper.fromTextArray(
+            headers: ['Date', 'Member / Source', 'Type', 'Amount'],
+            data: summary.recentPayments
+                .map((p) => [
+                      df.format(p.paymentDate),
+                      p.memberName,
+                      '${p.paymentType}${p.month.isNotEmpty ? ' (${p.month})' : ''}',
+                      p.amount.toStringAsFixed(2),
+                    ])
+                .toList(),
+          ),
+          pw.SizedBox(height: 18),
+          pw.Text('Recent Expenses', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 6),
+          pw.TableHelper.fromTextArray(
+            headers: ['Date', 'Description', 'Category', 'Amount'],
+            data: summary.recentExpenses
+                .map((e) => [
+                      df.format(e.expenseDate),
+                      e.description,
+                      e.category,
+                      e.amount.toStringAsFixed(2),
+                    ])
+                .toList(),
+          ),
+        ],
+      ),
+    );
+
+    final bytes = await pdf.save();
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename: 'ShEC_CPC_Accounts_${DateFormat('yyyyMMdd').format(DateTime.now())}.pdf',
+    );
+  }
+
+  Future<void> _exportAccountingCsv(BuildContext context) async {
+    final state = context.read<AccountingBloc>().state;
+    if (state is! AccountingDataLoaded) {
+      SnackBarUtils.showInfo(context, 'Wait for accounting data to load first.');
+      return;
+    }
+    final csv = CsvExportUtils.buildAccountingCsv(state.summary);
+    await CsvExportUtils.saveAndCopyCsv(
+      context,
+      filename: 'ShEC_CPC_Accounts_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv',
+      csvContent: csv,
+    );
   }
 
   @override
@@ -101,6 +191,41 @@ class _AccountingDashboardScreenState extends State<AccountingDashboardScreen> {
                     appBar: AppBar(
                       elevation: 0,
                       title: const Text('Club Accounts'),
+                      actions: [
+                        PopupMenuButton<String>(
+                          icon: const Icon(Icons.download_rounded),
+                          tooltip: 'Export Financial Report',
+                          onSelected: (val) {
+                            if (val == 'pdf') {
+                              _exportAccountingPdf(context);
+                            } else if (val == 'csv') {
+                              _exportAccountingCsv(context);
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'pdf',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.picture_as_pdf_rounded, size: 18, color: Colors.redAccent),
+                                  SizedBox(width: 8),
+                                  Text('Export Ledger PDF'),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'csv',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.table_chart_outlined, size: 18, color: Colors.teal),
+                                  SizedBox(width: 8),
+                                  Text('Export Ledger CSV'),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       bottom: TabBar(
                         key: _tabBarKey,
                         isScrollable: true,

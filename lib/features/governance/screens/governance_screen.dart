@@ -192,6 +192,7 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
   final Set<String> _votedPollIds = {};
   final Set<String> _votedElectionIds = {};
   final Set<String> _endorsedCandidateIds = {};
+  int _totalEligibleVoters = 0;
 
   bool get isAdmin => currentProfile.value.role == UserRole.superUser || 
       (currentProfile.value.role == UserRole.committeeMember && (PermissionsService.currentPermissions.value?.canManageGovernance ?? false));
@@ -222,6 +223,7 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
     try {
       final polls = await GovernanceService.fetchActivePolls();
       final elections = await GovernanceService.fetchElections();
+      final eligibleCount = await GovernanceService.fetchTotalApprovedVoterCount();
       
       _votedPollIds.clear();
       _votedElectionIds.clear();
@@ -240,6 +242,7 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
         setState(() {
           _polls = polls;
           _elections = elections;
+          _totalEligibleVoters = eligibleCount;
         });
       }
     } catch (e) {
@@ -1322,6 +1325,53 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
                   const SizedBox(height: 8),
                   Text(el.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   Text('${el.positions.length} Positions Available', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
+                  Builder(builder: (context) {
+                    final turnout = GovernanceService.computeElectionTurnout(el, _totalEligibleVoters);
+                    if (turnout.votersCast == 0 && _totalEligibleVoters == 0) {
+                      return const SizedBox.shrink();
+                    }
+                    final pctText = turnout.percentage.toStringAsFixed(1);
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Voter Turnout',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                                ),
+                              ),
+                              Text(
+                                _totalEligibleVoters > 0
+                                    ? '${turnout.votersCast} / $_totalEligibleVoters voted ($pctText%)'
+                                    : '${turnout.votersCast} ballots cast',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: _totalEligibleVoters > 0 ? (turnout.percentage / 100).clamp(0.0, 1.0) : 0.0,
+                              minHeight: 6,
+                              backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
                   const SizedBox(height: 16),
                   
                   // Timeline Configuration Stepper

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:ShEC_CSE/core/utils/csv_export_utils.dart';
 import '../../../backend/services/activity_service.dart';
 import '../models/activity_log_model.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
@@ -244,6 +245,19 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
                 ),
               ),
               actions: [
+                if (_logs.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.download_rounded),
+                    tooltip: 'Export Logs CSV',
+                    onPressed: () {
+                      final csv = CsvExportUtils.buildActivityLogsCsv(_logs);
+                      CsvExportUtils.saveAndCopyCsv(
+                        context,
+                        filename: 'ShEC_CPC_ActivityLogs_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv',
+                        csvContent: csv,
+                      );
+                    },
+                  ),
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded),
                   tooltip: 'Refresh',

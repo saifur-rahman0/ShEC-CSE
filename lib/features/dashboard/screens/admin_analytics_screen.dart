@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:ShEC_CSE/backend/services/analytics_service.dart';
+import 'package:ShEC_CSE/core/utils/csv_export_utils.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/backend/services/activity_service.dart';
@@ -42,18 +47,73 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
   }
 
   Future<void> _exportAsPdf() async {
+    if (_data == null) return;
     setState(() => _isExporting = true);
     try {
-      // Simulate PDF generation and export for now
-      await Future.delayed(const Duration(seconds: 2));
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('✅ Analytics report exported to PDF')),
-        );
-      }
+      final data = _data!;
+      final df = DateFormat('dd MMM yyyy, hh:mm a');
+      final pdf = pw.Document();
+
+      pdf.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          build: (_) => [
+            pw.Text('ShEC CPC — Admin Analytics Report',
+                style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 4),
+            pw.Text('Generated: ${df.format(DateTime.now())}',
+                style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+            pw.SizedBox(height: 16),
+            pw.TableHelper.fromTextArray(
+              headers: ['Metric', 'Count'],
+              data: [
+                ['Total Active Members', '${data.totalUsers}'],
+                ['Total Alumni', '${data.totalAlumni}'],
+                ['Certificates Issued', '${data.totalCertificates}'],
+                ['Open Feedback / Bugs', '${data.openFeedback} / ${data.totalFeedback}'],
+                ['Active Notices', '${data.activeNotices}'],
+              ],
+            ),
+            if (_leaderboard.isNotEmpty) ...[
+              pw.SizedBox(height: 20),
+              pw.Text('Committee Contribution Leaderboard',
+                  style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 8),
+              pw.TableHelper.fromTextArray(
+                headers: ['#', 'Name', 'Designation', 'Score'],
+                data: _leaderboard.asMap().entries.map((e) {
+                  final row = e.value;
+                  return [
+                    '${e.key + 1}',
+                    (row['name'] ?? '').toString(),
+                    (row['designation'] ?? '').toString(),
+                    '${row['score'] ?? 0}',
+                  ];
+                }).toList(),
+              ),
+            ],
+          ],
+        ),
+      );
+
+      final bytes = await pdf.save();
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: 'ShEC_CPC_Analytics_${DateFormat('yyyyMMdd').format(DateTime.now())}.pdf',
+      );
     } finally {
       if (mounted) setState(() => _isExporting = false);
     }
+  }
+
+  Future<void> _exportAsCsv() async {
+    if (_data == null) return;
+    final csv = CsvExportUtils.buildAnalyticsCsv(_data!, _leaderboard);
+    await CsvExportUtils.saveAndCopyCsv(
+      context,
+      filename: 'ShEC_CPC_Analytics_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv',
+      csvContent: csv,
+    );
   }
 
   @override
@@ -78,10 +138,20 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2)),
                       ),
                     )
-                  : IconButton(
-                      icon: const Icon(Icons.picture_as_pdf_rounded),
-                      tooltip: 'Export as PDF',
-                      onPressed: _exportAsPdf,
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.table_chart_outlined),
+                          tooltip: 'Export as CSV',
+                          onPressed: _exportAsCsv,
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.picture_as_pdf_rounded),
+                          tooltip: 'Export as PDF',
+                          onPressed: _exportAsPdf,
+                        ),
+                      ],
                     ),
           ],
         ),

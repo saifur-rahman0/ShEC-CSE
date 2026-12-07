@@ -21,6 +21,7 @@ import 'package:ShEC_CSE/features/resources/screens/resources_screen.dart';
 import 'package:ShEC_CSE/features/results/screens/results_screen.dart';
 import 'package:ShEC_CSE/features/department/presentation/screens/teacher_contacts_screen.dart';
 import 'package:ShEC_CSE/features/club/screens/club_members_screen.dart';
+import 'package:ShEC_CSE/features/club/screens/moderation_hub_screen.dart';
 import 'package:ShEC_CSE/features/about/screens/contributors_screen.dart';
 import 'package:ShEC_CSE/features/alumni/screens/alumni_screen.dart';
 import 'package:ShEC_CSE/features/bookmarks/screens/bookmarks_screen.dart';
@@ -1040,6 +1041,17 @@ class _MainDrawerMenuState extends State<MainDrawerMenu> {
                                   });
                                 },
                                 children: [
+                                  if (profile.role == UserRole.committeeMember ||
+                                      profile.role == UserRole.superUser ||
+                                      profile.designation == 'President' ||
+                                      profile.designation == 'Vice President')
+                                    _menuItem(
+                                      context,
+                                      controller,
+                                      icon: Icons.fact_check_outlined,
+                                      title: 'Moderation Hub',
+                                      destination: const ModerationHubScreen(),
+                                    ),
                                   _menuItem(
                                     context,
                                     controller,
