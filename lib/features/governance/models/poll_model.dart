@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 class PollOption {
   final String id;
   final String pollId;

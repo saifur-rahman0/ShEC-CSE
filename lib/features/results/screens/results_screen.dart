@@ -1,5 +1,3 @@
-import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
@@ -18,9 +16,6 @@ import 'cgpa_prediction_chart.dart';
 import 'batch_results_tab.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 import 'package:ShEC_CSE/features/permissions/services/permissions_service.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 class ResultsScreen extends StatefulWidget {
   const ResultsScreen({super.key});
@@ -417,15 +412,16 @@ class _ResultsScreenState extends State<ResultsScreen> with SingleTickerProvider
               if (name.isEmpty || id.isEmpty) return;
 
               final navigator = Navigator.of(context);
-              final messenger = ScaffoldMessenger.of(context);
 
               try {
                 if (type == 'Session') {
                   await ResultService.addSessionId(name, id);
                 }
                 navigator.pop();
+                if (!context.mounted) return;
                 SnackBarUtils.showSuccess(context, '$type ID saved successfully');
               } catch (e) {
+                if (!context.mounted) return;
                 SnackBarUtils.showError(context, e.toString());
               }
             },
@@ -1172,7 +1168,6 @@ class _ManageExamsDialogState extends State<_ManageExamsDialog> {
       context: context,
       builder: (context) {
         final navigator = Navigator.of(context);
-        final messenger = ScaffoldMessenger.of(context);
         return AlertDialog(
           title: const Text('Confirm Delete'),
           content: Text('Are you sure you want to delete the exam configuration for "$examName" (ID: $examId)?'),
@@ -1188,9 +1183,11 @@ class _ManageExamsDialogState extends State<_ManageExamsDialog> {
                   await ResultService.deleteExamId(examId);
                   navigator.pop(); // Close confirm dialog
                   _loadExams(); // Refresh list
+                  if (!context.mounted) return;
                   SnackBarUtils.showSuccess(context, 'Exam ID deleted successfully');
                 } catch (e) {
                   navigator.pop();
+                  if (!context.mounted) return;
                   SnackBarUtils.showError(context, e.toString());
                 }
               },

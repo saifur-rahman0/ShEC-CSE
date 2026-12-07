@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import 'package:ShEC_CSE/features/governance/models/poll_model.dart';
 import 'package:ShEC_CSE/features/governance/models/election_model.dart';
 import 'package:ShEC_CSE/features/governance/services/governance_service.dart';
-import 'package:ShEC_CSE/features/governance/screens/election_ballot_screen.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
@@ -187,7 +186,6 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
   late TabController _tabController;
   List<Poll> _polls = [];
   List<Election> _elections = [];
-  List<Map<String, dynamic>> _eligibleCandidates = [];
   bool _isLoading = true;
   Timer? _refreshTimer;
 
@@ -224,7 +222,6 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
     try {
       final polls = await GovernanceService.fetchActivePolls();
       final elections = await GovernanceService.fetchElections();
-      final candidates = await GovernanceService.fetchEligibleCandidates();
       
       _votedPollIds.clear();
       _votedElectionIds.clear();
@@ -243,7 +240,6 @@ class _GovernanceScreenState extends State<GovernanceScreen> with SingleTickerPr
         setState(() {
           _polls = polls;
           _elections = elections;
-          _eligibleCandidates = candidates;
         });
       }
     } catch (e) {

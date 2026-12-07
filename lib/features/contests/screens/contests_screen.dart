@@ -6,7 +6,6 @@ import '../models/contest_state.dart';
 import '../presentation/bloc/contest_bloc.dart';
 import '../presentation/bloc/contest_event.dart';
 import '../presentation/bloc/contest_state.dart';
-import '../../../backend/services/contest_service.dart';
 import 'package:ShEC_CSE/core/utils/validation_rules.dart';
 
 class ContestsScreen extends StatefulWidget {

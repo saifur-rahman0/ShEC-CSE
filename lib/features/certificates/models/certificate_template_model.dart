@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 class CertificateTemplate {
   final String id;
   final String eventName;

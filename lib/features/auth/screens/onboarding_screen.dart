@@ -34,7 +34,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   bool _isCompleting = false;
 
   late AnimationController _bgAnimController;
-  late Animation<double> _bgAnim;
 
   final List<_OnboardingPage> _pages = [
     _OnboardingPage(
@@ -84,7 +83,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     super.initState();
     _bgAnimController = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 500));
-    _bgAnim = CurvedAnimation(parent: _bgAnimController, curve: Curves.easeOut);
     _bgAnimController.forward();
   }
 

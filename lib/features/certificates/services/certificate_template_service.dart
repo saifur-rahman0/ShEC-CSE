@@ -5,7 +5,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/features/certificates/models/certificate_template_model.dart';
-import 'package:ShEC_CSE/features/certificates/models/issued_certificate_model.dart';
 import 'package:ShEC_CSE/features/certificates/utils/certificate_pdf_generator.dart';
 import 'package:ShEC_CSE/core/services/storage_service.dart';
 

@@ -1,5 +1,4 @@
 import 'package:equatable/equatable.dart';
-import 'dart:io';
 import '../../models/gallery_state.dart';
 
 abstract class GalleryEvent extends Equatable {

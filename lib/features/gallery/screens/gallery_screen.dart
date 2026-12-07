@@ -46,6 +46,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
       }
     }
 
+    bool isUploading = false;
+    String uploadingStatus = '';
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -53,8 +56,6 @@ class _GalleryScreenState extends State<GalleryScreen> {
       builder: (modalContext) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            bool isUploading = false;
-            String uploadingStatus = '';
 
             Future<void> pickImage() async {
               if (mediaList.length >= 5) {

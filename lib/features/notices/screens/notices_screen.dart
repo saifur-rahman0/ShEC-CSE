@@ -14,9 +14,6 @@ import 'package:ShEC_CSE/core/services/image_processing_service.dart';
 import '../../../core/widgets/skeleton_widget.dart';
 import '../models/notice_state.dart';
 import '../../../backend/services/notice_service.dart';
-import 'package:ShEC_CSE/core/services/theme_service.dart';
-import 'package:ShEC_CSE/core/widgets/skeleton_widget.dart';
-import 'package:ShEC_CSE/core/widgets/empty_state_widget.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 
 import '../widgets/notice_card.dart';

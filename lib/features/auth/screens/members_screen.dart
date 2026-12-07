@@ -139,7 +139,6 @@ class _MembersScreenState extends State<MembersScreen> {
                             roleColor = Colors.orange;
                             break;
                           case UserRole.student:
-                          default:
                             roleText = 'Member';
                             roleColor = Colors.green;
                             break;

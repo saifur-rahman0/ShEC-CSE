@@ -68,6 +68,18 @@ jobs:
           # Update pubspec.yaml version
           sed -i "s/^version: .*/version: ${CLEAN_VERSION}+${BUILD_NUMBER}/" pubspec.yaml
 
+      - name: Configure Android Release Signing
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
+            "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+
       - name: Build APK (Release)
         env:
           TAG_NAME: ${{ github.event.inputs.tag_name || github.ref_name }}
@@ -78,7 +90,7 @@ jobs:
 
       - name: Rename APK
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk ShEC-CSE-release.apk
+          cp build/app/outputs/flutter-apk/app-release.apk ShEC-CPC-release.apk
 
       - name: Create GitHub Release & Upload APK
         id: create_release
@@ -90,7 +102,7 @@ jobs:
           prerelease: false
           generate_release_notes: true
           files: |
-            ShEC-CSE-release.apk
+            ShEC-CPC-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -105,7 +117,7 @@ jobs:
           # Strip leading 'v' if present (e.g., v1.0.0 -> 1.0.0)
           CLEAN_VERSION="${TAG_NAME#v}"
           BUILD_NUMBER="${{ github.run_number }}"
-          DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG_NAME}/ShEC-CSE-release.apk"
+          DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG_NAME}/ShEC-CPC-release.apk"
 
           echo "Registering update in Supabase: v${CLEAN_VERSION} (Build ${BUILD_NUMBER})"
           echo "Download URL: ${DOWNLOAD_URL}"

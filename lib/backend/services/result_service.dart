@@ -347,7 +347,7 @@ class ResultService {
         
         if (sem == null) continue;
         
-        final rowWithSem = {...(row as Map<String, dynamic>), '_semester': sem};
+        final rowWithSem = {...row, '_semester': sem};
         if (resultType == 'improvement') {
           improvementRows.add(rowWithSem);
         } else {

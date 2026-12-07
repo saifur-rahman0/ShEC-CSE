@@ -65,6 +65,7 @@ class _AlumniScreenState extends State<AlumniScreen> {
     bool isOpenToMentor = existing?.isOpenToMentor ?? false;
     File? selectedImage;
     String? currentImageUrl = existing?.imagePath;
+    bool isUploading = false;
 
     showModalBottomSheet(
       context: context,
@@ -72,7 +73,6 @@ class _AlumniScreenState extends State<AlumniScreen> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (modalContext) {
         return StatefulBuilder(builder: (context, setModalState) {
-          bool isUploading = false;
 
           Future<void> pickImage() async {
             final picker = ImagePicker();

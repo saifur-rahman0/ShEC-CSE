@@ -15,8 +15,7 @@ class SnackBarUtils {
     if (ctx == null) return;
 
     final String cleanMessage = cleanErrorMessage(rawMessage);
-    final theme = Theme.of(ctx);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(ctx).colorScheme;
 
     ScaffoldMessenger.of(ctx).hideCurrentSnackBar();
     ScaffoldMessenger.of(ctx).showSnackBar(
@@ -55,9 +54,6 @@ class SnackBarUtils {
     final ctx = context ?? navigatorKey.currentContext;
     if (ctx == null) return;
 
-    final theme = Theme.of(ctx);
-    final colors = theme.colorScheme;
-
     ScaffoldMessenger.of(ctx).hideCurrentSnackBar();
     ScaffoldMessenger.of(ctx).showSnackBar(
       SnackBar(
@@ -95,8 +91,7 @@ class SnackBarUtils {
     final ctx = context ?? navigatorKey.currentContext;
     if (ctx == null) return;
 
-    final theme = Theme.of(ctx);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(ctx).colorScheme;
 
     ScaffoldMessenger.of(ctx).hideCurrentSnackBar();
     ScaffoldMessenger.of(ctx).showSnackBar(

@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 class AlumniItem {
   final String id;
   final String? userId;

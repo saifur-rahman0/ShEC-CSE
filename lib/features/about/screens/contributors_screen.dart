@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../../backend/services/auth_service.dart';
 import '../../profile/models/profile_state.dart';
 import '../domain/entities/contributor_item.dart';
 import '../presentation/bloc/contributor_bloc.dart';

@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 // --- Data Model for Jobs ---
 class JobItem {
   final String id;

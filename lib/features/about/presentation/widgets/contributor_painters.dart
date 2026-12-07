@@ -200,7 +200,6 @@ class RadarRingPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
 
     final w = size.width;
-    final h = size.height;
     final radius = w / 2;
 
     canvas.drawCircle(Offset(radius, radius), radius - 2, paint);

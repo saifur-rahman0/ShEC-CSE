@@ -13,11 +13,8 @@ import 'package:ShEC_CSE/features/governance/services/governance_service.dart';
 import 'package:intl/intl.dart';
 import 'package:ShEC_CSE/features/club/screens/club_screen.dart';
 import 'package:ShEC_CSE/features/gallery/models/gallery_state.dart';
-import 'package:ShEC_CSE/backend/services/gallery_service.dart';
 import 'package:ShEC_CSE/backend/services/notice_service.dart';
-import 'package:ShEC_CSE/backend/services/contest_service.dart';
 import 'package:ShEC_CSE/features/notices/models/notice_state.dart';
-import 'package:ShEC_CSE/features/contests/models/contest_state.dart';
 import 'package:ShEC_CSE/features/contests/presentation/bloc/contest_bloc.dart';
 import 'package:ShEC_CSE/features/contests/presentation/bloc/contest_event.dart';
 import 'package:ShEC_CSE/features/contests/presentation/bloc/contest_state.dart';
@@ -831,18 +828,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
     );
-  }
-
-  String _getFormattedRemainingTime(DateTime end) {
-    final diff = end.difference(DateTime.now());
-    if (diff.isNegative) return 'Ended';
-    if (diff.inDays > 0) {
-      return '${diff.inDays}d ${diff.inHours % 24}h remaining';
-    }
-    if (diff.inHours > 0) {
-      return '${diff.inHours}h ${diff.inMinutes % 60}m remaining';
-    }
-    return '${diff.inMinutes}m remaining';
   }
 
   Widget _buildComingUpCard(BuildContext context, _ComingUpItem item) {

@@ -198,8 +198,8 @@ class ResultScraperService {
 
           // Calculate GPA for improvement results (official gpa is null)
           double? calculatedGpa;
-          if (isImprovement && hasSubjects) {
-            calculatedGpa = _calculateGpaFromSubjects(subjects as List);
+          if (isImprovement && subjects is List) {
+            calculatedGpa = _calculateGpaFromSubjects(subjects);
             debugPrint('Improvement result detected for exam $examId. Calculated GPA: $calculatedGpa');
           }
 

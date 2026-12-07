@@ -7,7 +7,7 @@ class UpdateService extends ChangeNotifier {
   static final UpdateService instance = UpdateService._internal();
   UpdateService._internal();
 
-  static final SupabaseClient _client = Supabase.instance.client;
+  static SupabaseClient get _client => Supabase.instance.client;
 
   // Local static build information
   static const int currentBuildNumber = 12;
@@ -32,10 +32,13 @@ class UpdateService extends ChangeNotifier {
 
   // Compares two semver strings (e.g. "1.2.3" vs "0.9.1").
   // Returns true if [remote] is strictly newer than [local].
-  bool _isNewerVersion(String local, String remote) {
+  @visibleForTesting
+  static bool isNewerVersion(String local, String remote) {
     try {
-      final localParts = local.split('.').map(int.parse).toList();
-      final remoteParts = remote.split('.').map(int.parse).toList();
+      String normalize(String v) =>
+          v.trim().replaceFirst(RegExp(r'^v', caseSensitive: false), '').split('+').first;
+      final localParts = normalize(local).split('.').map(int.parse).toList();
+      final remoteParts = normalize(remote).split('.').map(int.parse).toList();
 
       // Pad shorter list with zeros so lengths match
       while (localParts.length < 3) { localParts.add(0); }
@@ -74,7 +77,7 @@ class UpdateService extends ChangeNotifier {
 
         // Primary check: semantic version string comparison (e.g. "1.0.0" > "0.9.1")
         // Tiebreaker: if version strings are equal, fall back to build number
-        final bool versionNewer = _isNewerVersion(currentVersion, dbVersion);
+        final bool versionNewer = isNewerVersion(currentVersion, dbVersion);
         final bool sameVersion = dbVersion == currentVersion;
         final bool buildNewer = sameVersion && dbBuildNumber > currentBuildNumber;
 

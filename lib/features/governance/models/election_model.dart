@@ -1,6 +1,3 @@
-import 'package:flutter/foundation.dart';
-import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
-
 class ElectionPosition {
   final String id;
   final String electionId;

@@ -7,7 +7,6 @@ import 'package:ShEC_CSE/features/resources/models/resource_state.dart';
 import 'package:ShEC_CSE/features/resources/presentation/bloc/resource_bloc.dart';
 import 'package:ShEC_CSE/features/resources/presentation/bloc/resource_state.dart' as res_state;
 import 'package:ShEC_CSE/features/notices/widgets/notice_card.dart';
-import 'package:ShEC_CSE/features/jobs/screens/jobs_screen.dart'; // Just to get _buildJobCard if possible, wait, _buildJobCard is private.
 // We might need to extract _buildJobCard or just build a simplified version.
 // Actually, let's just make a simple list for jobs and resources, and use NoticeCard for notices.
 

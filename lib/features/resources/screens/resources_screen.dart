@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import '../../../backend/services/bookmark_service.dart';
 import 'package:flutter/services.dart';
@@ -331,7 +330,6 @@ class PdfsScreen extends StatefulWidget {
 
 class _PdfsScreenState extends State<PdfsScreen> {
   String _selectedFilter = 'all';
-  final Set<String> _bookmarkedIds = {};
 
   static const _filters = [
     ('all', 'All', Icons.apps_rounded),

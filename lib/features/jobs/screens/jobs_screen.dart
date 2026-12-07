@@ -7,7 +7,6 @@ import 'package:ShEC_CSE/features/permissions/models/committee_permission.dart';
 import 'package:ShEC_CSE/core/services/tour_service.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/guided_tour_overlay.dart';
 import '../models/job_state.dart';
-import '../../notices/models/notice_state.dart';
 import '../../../backend/services/bookmark_service.dart';
 import 'package:flutter/services.dart';
 import '../presentation/bloc/job_bloc.dart';
@@ -48,10 +47,6 @@ class _JobsScreenState extends State<JobsScreen> {
         });
       }
     });
-  }
-
-  void _toggleStar(JobItem job) {
-    context.read<JobBloc>().add(UpdateJobRequested(job: job.copyWith(isStarred: !job.isStarred)));
   }
 
   void _showJobForm(BuildContext context, {JobItem? existingJob}) {

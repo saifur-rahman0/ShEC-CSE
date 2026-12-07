@@ -1371,13 +1371,6 @@ int _parseSemesterNumber(String examName) {
   return 1;
 }
 
-String _getOrdinalSuffix(int n) {
-  if (n == 1) return 'st';
-  if (n == 2) return 'nd';
-  if (n == 3) return 'rd';
-  return 'th';
-}
-
 double _getLatestStudentCgpa(String studentId, List<BatchMemberResult> allResults) {
   double latestCgpa = 0.0;
   int maxSem = 0;
@@ -1458,14 +1451,13 @@ class _StudentAccordionWidgetState extends State<_StudentAccordionWidget> {
 
     // Performance color
     Color cgpaColor;
-    String perfLabel;
     IconData perfIcon;
-    if (cgpa >= 3.5)       { cgpaColor = Colors.green;       perfLabel = 'Excellent';  perfIcon = Icons.workspace_premium; }
-    else if (cgpa >= 3.0)  { cgpaColor = const Color(0xFF00897B); perfLabel = 'Very Good'; perfIcon = Icons.thumb_up_outlined; }
-    else if (cgpa >= 2.5)  { cgpaColor = Colors.orange;      perfLabel = 'Good';       perfIcon = Icons.sentiment_satisfied_outlined; }
-    else if (cgpa >= 2.0)  { cgpaColor = Colors.deepOrange;  perfLabel = 'Fair';       perfIcon = Icons.sentiment_neutral_outlined; }
-    else if (cgpa > 0)     { cgpaColor = Colors.red;         perfLabel = 'Needs Work'; perfIcon = Icons.warning_amber_outlined; }
-    else                   { cgpaColor = widget.colors.onSurface.withValues(alpha: 0.35); perfLabel = 'No Data'; perfIcon = Icons.help_outline; }
+    if (cgpa >= 3.5)       { cgpaColor = Colors.green;       perfIcon = Icons.workspace_premium; }
+    else if (cgpa >= 3.0)  { cgpaColor = const Color(0xFF00897B); perfIcon = Icons.thumb_up_outlined; }
+    else if (cgpa >= 2.5)  { cgpaColor = Colors.orange;      perfIcon = Icons.sentiment_satisfied_outlined; }
+    else if (cgpa >= 2.0)  { cgpaColor = Colors.deepOrange;  perfIcon = Icons.sentiment_neutral_outlined; }
+    else if (cgpa > 0)     { cgpaColor = Colors.red;         perfIcon = Icons.warning_amber_outlined; }
+    else                   { cgpaColor = widget.colors.onSurface.withValues(alpha: 0.35); perfIcon = Icons.help_outline; }
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),

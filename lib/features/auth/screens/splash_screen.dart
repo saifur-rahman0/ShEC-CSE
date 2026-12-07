@@ -73,7 +73,7 @@ class _SplashScreenState extends State<SplashScreen> {
       onTimeout: () => [null, true],
     );
 
-    final bool onboardingDone = (results[1] as bool?) ?? true;
+    final bool onboardingDone = results[1] ?? true;
 
     if (!mounted) return;
 

@@ -97,11 +97,14 @@ class GovernanceService {
         'user_id': userId,
       });
 
-      // Increment the vote count for the option
-      // In a real production app, this should be an RPC or Trigger to prevent race conditions.
-      final optionData = await _client.from('poll_options').select('vote_count').eq('id', optionId).single();
-      final int currentCount = optionData['vote_count'] as int? ?? 0;
-      await _client.from('poll_options').update({'vote_count': currentCount + 1}).eq('id', optionId);
+      // Increment the vote count atomically via RPC, falling back to direct update if RPC is not deployed yet.
+      try {
+        await _client.rpc('increment_poll_vote_count', params: {'target_option_id': optionId});
+      } catch (_) {
+        final optionData = await _client.from('poll_options').select('vote_count').eq('id', optionId).single();
+        final int currentCount = optionData['vote_count'] as int? ?? 0;
+        await _client.from('poll_options').update({'vote_count': currentCount + 1}).eq('id', optionId);
+      }
 
     } catch (e) {
       debugPrint('Error casting poll vote: $e');
@@ -281,13 +284,15 @@ class GovernanceService {
     try {
       await _client.from('election_votes').insert(votesData);
 
-      // Increment vote counts (using an RPC or loop)
-      // Since it's a batch, we'll increment each individually or using an RPC.
-      // Doing it in a loop for simplicity as the scale is small per user vote.
+      // Increment vote counts atomically via RPC, falling back to direct update if RPC is not deployed yet.
       for (var cId in candidateIds) {
-        final data = await _client.from('election_candidates').select('vote_count').eq('id', cId).single();
-        final currentCount = data['vote_count'] as int? ?? 0;
-        await _client.from('election_candidates').update({'vote_count': currentCount + 1}).eq('id', cId);
+        try {
+          await _client.rpc('increment_candidate_vote_count', params: {'target_candidate_id': cId});
+        } catch (_) {
+          final data = await _client.from('election_candidates').select('vote_count').eq('id', cId).single();
+          final currentCount = data['vote_count'] as int? ?? 0;
+          await _client.from('election_candidates').update({'vote_count': currentCount + 1}).eq('id', cId);
+        }
       }
     } catch (e) {
       debugPrint('Error casting batch election votes: $e');

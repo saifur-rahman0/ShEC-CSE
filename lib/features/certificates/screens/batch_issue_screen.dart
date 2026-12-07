@@ -5,7 +5,6 @@ import 'package:ShEC_CSE/features/profile/models/profile_state.dart';
 import 'package:ShEC_CSE/backend/services/auth_service.dart';
 import 'package:ShEC_CSE/core/utils/snackbar_utils.dart';
 import 'package:ShEC_CSE/features/dashboard/presentation/widgets/ambient_background.dart';
-import 'dart:typed_data';
 
 class BatchIssueScreen extends StatefulWidget {
   final CertificateTemplate template;

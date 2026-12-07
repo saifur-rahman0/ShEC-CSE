@@ -32,7 +32,6 @@ class _ChatScreenState extends State<ChatScreen> {
 
   String? _groupName;
   Color? _themeColor;
-  bool _isLoadingRoom = false;
 
   @override
   void initState() {
@@ -56,7 +55,6 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _fetchRoomDetails() async {
-    if (mounted) setState(() => _isLoadingRoom = true);
     try {
       final response = await Supabase.instance.client
           .from('chat_rooms')
@@ -78,7 +76,6 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() {
           _groupName = room.name;
           _themeColor = color;
-          _isLoadingRoom = false;
         });
       }
     } catch (e) {
@@ -87,7 +84,6 @@ class _ChatScreenState extends State<ChatScreen> {
         setState(() {
           _groupName = _groupName ?? 'Group';
           _themeColor = _themeColor ?? Colors.blue;
-          _isLoadingRoom = false;
         });
       }
     }

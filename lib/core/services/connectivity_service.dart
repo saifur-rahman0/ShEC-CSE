@@ -27,8 +27,6 @@ class ConnectivityService {
     final context = navigatorKey.currentContext;
     if (context == null) return;
 
-    final theme = Theme.of(context);
-    
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

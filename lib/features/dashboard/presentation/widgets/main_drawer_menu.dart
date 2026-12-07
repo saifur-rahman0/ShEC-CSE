@@ -14,7 +14,7 @@ import 'package:ShEC_CSE/backend/services/notification_service.dart';
 import 'package:ShEC_CSE/features/jobs/screens/jobs_screen.dart';
 import 'package:ShEC_CSE/features/club/screens/club_screen.dart';
 import 'package:ShEC_CSE/features/gallery/screens/gallery_screen.dart';
-import 'package:ShEC_CSE/features/governance/screens/governance_screen.dart' hide Text;
+import 'package:ShEC_CSE/features/governance/screens/governance_screen.dart';
 import 'package:ShEC_CSE/features/profile/presentation/screens/profile_screen.dart';
 import 'package:ShEC_CSE/features/cgpa_calculator/screens/cgpa_calculator_screen.dart';
 import 'package:ShEC_CSE/features/resources/screens/resources_screen.dart';
@@ -978,11 +978,6 @@ class _MainDrawerMenuState extends State<MainDrawerMenu> {
                           ValueListenableBuilder<ProfileData>(
                             valueListenable: currentProfile,
                             builder: (context, profile, _) {
-                              final isCommitteeOrAdmin = profile.role == UserRole.committeeMember ||
-                                  profile.role == UserRole.superUser ||
-                                  profile.designation == 'President' ||
-                                  profile.designation == 'Vice President';
-
                               return DrawerAccordionGroup(
                                 title: 'Finance & Admin',
                                 icon: Icons.account_balance_wallet_outlined,

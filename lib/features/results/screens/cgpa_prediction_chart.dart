@@ -204,9 +204,9 @@ class _CgpaPredictionChartState extends State<CgpaPredictionChart> {
                   Expanded(
                     child: _buildStatBox(
                       label: 'Effective CGPA',
-                      value: latestEffectiveCgpa!.toStringAsFixed(2),
+                      value: latestEffectiveCgpa.toStringAsFixed(2),
                       color: const Color(0xFFFF8F00), // amber
-                      subtitle: '+${(latestEffectiveCgpa! - currentCgpa).toStringAsFixed(2)} improved',
+                      subtitle: '+${(latestEffectiveCgpa - currentCgpa).toStringAsFixed(2)} improved',
                     ),
                   ),
                 ],

@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 class IssuedCertificate {
   final String id;
   final String templateId;

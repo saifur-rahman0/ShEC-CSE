@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'gallery_event.dart';
 import 'gallery_state.dart';
 import '../../domain/repositories/gallery_repository.dart';
-import '../../models/gallery_state.dart';
 import '../../../../backend/services/gallery_service.dart';
 
 class GalleryBloc extends Bloc<GalleryEvent, GalleryState> {

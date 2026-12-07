@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 class GalleryItem {
   final String id;
   final String title;
