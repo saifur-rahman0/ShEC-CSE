@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/result_state.dart';
 
 /// A dynamic CGPA/GPA prediction chart supporting both main and improvement results.
@@ -19,6 +20,25 @@ class CgpaPredictionChart extends StatefulWidget {
     this.showPredictions = true,
   });
 
+  /// Maps a local horizontal offset [dx] within a chart of [width] to the
+  /// nearest semester index `[0 .. maxVisibleIndex]`.
+  static int? hitTestSemester({
+    required double dx,
+    required double width,
+    required int totalSemesters,
+    int? maxVisibleIndex,
+  }) {
+    if (totalSemesters < 2) return null;
+    const double paddingLeft = 34.0;
+    const double paddingRight = 16.0;
+    final double chartWidth = width - paddingLeft - paddingRight;
+    if (chartWidth <= 0) return null;
+    final double xStep = chartWidth / (totalSemesters - 1);
+    final int rawIndex = ((dx - paddingLeft) / xStep).round();
+    final int upper = (maxVisibleIndex ?? (totalSemesters - 1)).clamp(0, totalSemesters - 1);
+    return rawIndex.clamp(0, upper);
+  }
+
   @override
   State<CgpaPredictionChart> createState() => _CgpaPredictionChartState();
 }
@@ -31,6 +51,41 @@ class _CgpaPredictionChartState extends State<CgpaPredictionChart> {
   bool _showMainGpa = true;
   bool _showEffectiveCgpa = true;
   bool _showImprovementGpa = true;
+
+  // Touch & pointer inspection state
+  int? _pinnedIndex;
+  int? _hoveredIndex;
+
+  void _updateTouchSelection(double dx, double width, int totalSemesters, int maxVisibleIndex, {bool toggleIfSame = false}) {
+    final idx = CgpaPredictionChart.hitTestSemester(
+      dx: dx,
+      width: width,
+      totalSemesters: totalSemesters,
+      maxVisibleIndex: maxVisibleIndex,
+    );
+    if (idx == null) return;
+    if (toggleIfSame && _pinnedIndex == idx) {
+      HapticFeedback.selectionClick();
+      setState(() => _pinnedIndex = null);
+      return;
+    }
+    if (_pinnedIndex != idx) {
+      HapticFeedback.selectionClick();
+      setState(() => _pinnedIndex = idx);
+    }
+  }
+
+  void _updateHoverSelection(double dx, double width, int totalSemesters, int maxVisibleIndex) {
+    final idx = CgpaPredictionChart.hitTestSemester(
+      dx: dx,
+      width: width,
+      totalSemesters: totalSemesters,
+      maxVisibleIndex: maxVisibleIndex,
+    );
+    if (_hoveredIndex != idx) {
+      setState(() => _hoveredIndex = idx);
+    }
+  }
 
   int _parseSemesterNumber(String examName) {
     final name = examName.toLowerCase();
@@ -177,6 +232,14 @@ class _CgpaPredictionChartState extends State<CgpaPredictionChart> {
         latestEffectiveCgpa != null &&
         (latestEffectiveCgpa - currentCgpa).abs() > 0.001;
 
+    final int maxVisibleIndex = widget.showPredictions
+        ? maxSemesters - 1
+        : (K > 0 ? K - 1 : 0);
+    int? activeIndex = _hoveredIndex ?? _pinnedIndex;
+    if (activeIndex != null && activeIndex > maxVisibleIndex) {
+      activeIndex = maxVisibleIndex;
+    }
+
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -225,28 +288,99 @@ class _CgpaPredictionChartState extends State<CgpaPredictionChart> {
             ),
             const SizedBox(height: 20),
 
-            // ── Chart ───────────────────────────────────────────────────────
+            // ── Interactive Chart (Touch + Pointer Hover) ──────────────────
             AspectRatio(
               aspectRatio: 1.8,
-              child: CustomPaint(
-                painter: CgpaLineChartPainter(
-                  actualCgpas: actualCgpas,
-                  projectedCgpas: projectedCgpas,
-                  actualGpas: actualGpas,
-                  projectedGpas: projectedGpas,
-                  effectiveCgpas: effectiveCgpas,
-                  improvementGpas: improvementGpas,
-                  lastActualIndex: K - 1,
-                  themeColors: colors,
-                  showPredictions: widget.showPredictions,
-                  showMainCgpa: _showMainCgpa,
-                  showMainGpa: _showMainGpa,
-                  showEffectiveCgpa: _showEffectiveCgpa && hasImprovements,
-                  showImprovementGpa: _showImprovementGpa && hasImprovements,
-                ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  return MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    onHover: (event) => _updateHoverSelection(
+                      event.localPosition.dx,
+                      width,
+                      maxSemesters,
+                      maxVisibleIndex,
+                    ),
+                    onExit: (_) {
+                      if (_hoveredIndex != null) {
+                        setState(() => _hoveredIndex = null);
+                      }
+                    },
+                    child: GestureDetector(
+                      key: const Key('cgpa_chart_surface'),
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) => _updateTouchSelection(
+                        details.localPosition.dx,
+                        width,
+                        maxSemesters,
+                        maxVisibleIndex,
+                        toggleIfSame: true,
+                      ),
+                      onHorizontalDragStart: (details) => _updateTouchSelection(
+                        details.localPosition.dx,
+                        width,
+                        maxSemesters,
+                        maxVisibleIndex,
+                      ),
+                      onHorizontalDragUpdate: (details) => _updateTouchSelection(
+                        details.localPosition.dx,
+                        width,
+                        maxSemesters,
+                        maxVisibleIndex,
+                      ),
+                      onLongPressStart: (details) => _updateTouchSelection(
+                        details.localPosition.dx,
+                        width,
+                        maxSemesters,
+                        maxVisibleIndex,
+                      ),
+                      onLongPressMoveUpdate: (details) => _updateTouchSelection(
+                        details.localPosition.dx,
+                        width,
+                        maxSemesters,
+                        maxVisibleIndex,
+                      ),
+                      child: CustomPaint(
+                        painter: CgpaLineChartPainter(
+                          actualCgpas: actualCgpas,
+                          projectedCgpas: projectedCgpas,
+                          actualGpas: actualGpas,
+                          projectedGpas: projectedGpas,
+                          effectiveCgpas: effectiveCgpas,
+                          improvementGpas: improvementGpas,
+                          lastActualIndex: K - 1,
+                          themeColors: colors,
+                          showPredictions: widget.showPredictions,
+                          showMainCgpa: _showMainCgpa,
+                          showMainGpa: _showMainGpa,
+                          showEffectiveCgpa: _showEffectiveCgpa && hasImprovements,
+                          showImprovementGpa: _showImprovementGpa && hasImprovements,
+                          selectedIndex: activeIndex,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
+
+            // ── Selected Semester Details / Interaction Hint ───────────────
+            _buildSelectedSemesterBar(
+              colors: colors,
+              selectedIndex: activeIndex,
+              lastActualIndex: K - 1,
+              mainBySem: mainBySem,
+              actualCgpas: actualCgpas,
+              projectedCgpas: projectedCgpas,
+              actualGpas: actualGpas,
+              projectedGpas: projectedGpas,
+              effectiveCgpas: effectiveCgpas,
+              improvementGpas: improvementGpas,
+              hasImprovements: hasImprovements,
+            ),
+            const SizedBox(height: 10),
 
             // ── Legend with show/hide toggles ───────────────────────────────
             Wrap(
@@ -345,7 +479,7 @@ class _CgpaPredictionChartState extends State<CgpaPredictionChart> {
                 const SizedBox(height: 8),
                 Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
                       color: Colors.green.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
@@ -356,9 +490,12 @@ class _CgpaPredictionChartState extends State<CgpaPredictionChart> {
                       children: [
                         const Icon(Icons.check_circle, color: Colors.green, size: 16),
                         const SizedBox(width: 8),
-                        Text(
-                          'Congratulations! All $maxSemesters semesters completed.',
-                          style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12),
+                        Flexible(
+                          child: Text(
+                            'Congratulations! All $maxSemesters semesters completed.',
+                            style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12),
+                            softWrap: true,
+                          ),
                         ),
                       ],
                     ),
@@ -369,6 +506,148 @@ class _CgpaPredictionChartState extends State<CgpaPredictionChart> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSelectedSemesterBar({
+    required ColorScheme colors,
+    required int? selectedIndex,
+    required int lastActualIndex,
+    required Map<int, ExamResult> mainBySem,
+    required List<double?> actualCgpas,
+    required List<double> projectedCgpas,
+    required List<double?> actualGpas,
+    required List<double> projectedGpas,
+    required List<double?> effectiveCgpas,
+    required List<double?> improvementGpas,
+    required bool hasImprovements,
+  }) {
+    if (selectedIndex == null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.touch_app_rounded, size: 14, color: colors.onSurface.withValues(alpha: 0.55)),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'Tap, drag, or hover on the chart to inspect any semester',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colors.onSurface.withValues(alpha: 0.6),
+                  fontWeight: FontWeight.w500,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final semNum = selectedIndex + 1;
+    final isActual = selectedIndex <= lastActualIndex && actualGpas[selectedIndex] != null;
+    final examTitle = mainBySem[semNum]?.examName ?? 'Semester $semNum${isActual ? '' : ' (Projected)'}';
+    final cgpaVal = isActual ? (actualCgpas[selectedIndex] ?? projectedCgpas[selectedIndex]) : projectedCgpas[selectedIndex];
+    final gpaVal = isActual ? (actualGpas[selectedIndex] ?? projectedGpas[selectedIndex]) : projectedGpas[selectedIndex];
+    final effCgpa = effectiveCgpas[selectedIndex];
+    final impGpa = improvementGpas[selectedIndex];
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+              color: colors.primary,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              'S$semNum',
+              style: TextStyle(
+                color: colors.onPrimary,
+                fontWeight: FontWeight.bold,
+                fontSize: 11,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  examTitle,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 2,
+                  children: [
+                    if (_showMainCgpa)
+                      _metricSpan(
+                        isActual ? 'CGPA' : 'Proj. CGPA',
+                        cgpaVal.toStringAsFixed(2),
+                        colors.primary,
+                      ),
+                    if (_showMainGpa)
+                      _metricSpan(
+                        isActual ? 'GPA' : 'Target GPA',
+                        gpaVal.toStringAsFixed(2),
+                        colors.secondary,
+                      ),
+                    if (hasImprovements && _showEffectiveCgpa && effCgpa != null)
+                      _metricSpan('Eff. CGPA', effCgpa.toStringAsFixed(2), CgpaLineChartPainter.ambColor),
+                    if (hasImprovements && _showImprovementGpa && impGpa != null)
+                      _metricSpan('Eff. GPA', impGpa.toStringAsFixed(2), CgpaLineChartPainter.impColor),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (_pinnedIndex != null)
+            IconButton(
+              icon: Icon(Icons.close_rounded, size: 16, color: colors.onSurface.withValues(alpha: 0.6)),
+              tooltip: 'Clear selection',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              onPressed: () => setState(() => _pinnedIndex = null),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricSpan(String label, String value, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          '$label: $value',
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+        ),
+      ],
     );
   }
 
@@ -384,6 +663,8 @@ class _CgpaPredictionChartState extends State<CgpaPredictionChart> {
       children: [
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 11,
             color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
@@ -391,18 +672,24 @@ class _CgpaPredictionChartState extends State<CgpaPredictionChart> {
           ),
         ),
         const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            color: color,
-            letterSpacing: -0.5,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: color,
+              letterSpacing: -0.5,
+            ),
           ),
         ),
         if (subtitle != null)
           Text(
             subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 10,
               color: color.withValues(alpha: 0.7),
@@ -477,6 +764,7 @@ class CgpaLineChartPainter extends CustomPainter {
   final bool showMainGpa;
   final bool showEffectiveCgpa;
   final bool showImprovementGpa;
+  final int? selectedIndex;
 
   static const Color ambColor = Color(0xFFFF8F00);  // amber for effective CGPA
   static const Color impColor = Colors.deepOrange;    // deep orange for improvement GPA
@@ -495,6 +783,7 @@ class CgpaLineChartPainter extends CustomPainter {
     this.showMainGpa = true,
     this.showEffectiveCgpa = true,
     this.showImprovementGpa = true,
+    this.selectedIndex,
   });
 
   @override
@@ -537,16 +826,54 @@ class CgpaLineChartPainter extends CustomPainter {
     final double xStep = chartWidth / (totalSemesters - 1);
     for (int i = 0; i < totalSemesters; i++) {
       final double xPos = paddingLeft + (i * xStep);
+      final bool isSel = selectedIndex == i;
       tp.text = TextSpan(
         text: 'S${i + 1}',
-        style: TextStyle(color: themeColors.onSurface.withValues(alpha: 0.5), fontSize: 9, fontWeight: FontWeight.bold),
+        style: TextStyle(
+          color: isSel ? themeColors.primary : themeColors.onSurface.withValues(alpha: 0.5),
+          fontSize: isSel ? 10 : 9,
+          fontWeight: FontWeight.bold,
+        ),
       );
       tp.layout();
+      if (isSel) {
+        final badgeRect = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(xPos, size.height - paddingBottom + 6 + tp.height / 2),
+            width: tp.width + 10,
+            height: tp.height + 4,
+          ),
+          const Radius.circular(5),
+        );
+        canvas.drawRRect(
+          badgeRect,
+          Paint()..color = themeColors.primary.withValues(alpha: 0.14),
+        );
+      }
       tp.paint(canvas, Offset(xPos - tp.width / 2, size.height - paddingBottom + 6));
     }
 
+    // ── Vertical crosshair for selected / hovered semester ───────────────────
+    if (selectedIndex != null &&
+        selectedIndex! >= 0 &&
+        selectedIndex! < totalSemesters) {
+      final double selX = paddingLeft + (selectedIndex! * xStep);
+      final crosshairPath = Path()
+        ..moveTo(selX, paddingTop)
+        ..lineTo(selX, size.height - paddingBottom);
+      _drawDashedPath(
+        canvas,
+        crosshairPath,
+        Paint()
+          ..color = themeColors.primary.withValues(alpha: 0.45)
+          ..strokeWidth = 1.4
+          ..style = PaintingStyle.stroke,
+        [4, 3],
+      );
+    }
+
     // ── Build point lists ─────────────────────────────────────────────────────
-    double _y(double val) =>
+    double yCoord(double val) =>
         size.height - paddingBottom - ((val - 2.0) / 2.0).clamp(0.0, 1.0) * chartHeight;
 
     final List<Offset> actualCgpaPoints  = [];
@@ -560,20 +887,20 @@ class CgpaLineChartPainter extends CustomPainter {
       final double x = paddingLeft + (i * xStep);
 
       if (i <= lastActualIndex && actualCgpas[i] != null) {
-        actualCgpaPoints.add(Offset(x, _y(actualCgpas[i]!)));
+        actualCgpaPoints.add(Offset(x, yCoord(actualCgpas[i]!)));
       }
-      projCgpaPoints.add(Offset(x, _y(projectedCgpas[i])));
+      projCgpaPoints.add(Offset(x, yCoord(projectedCgpas[i])));
 
       if (i <= lastActualIndex && actualGpas[i] != null) {
-        actualGpaPoints.add(Offset(x, _y(actualGpas[i]!)));
+        actualGpaPoints.add(Offset(x, yCoord(actualGpas[i]!)));
       }
-      projGpaPoints.add(Offset(x, _y(projectedGpas[i])));
+      projGpaPoints.add(Offset(x, yCoord(projectedGpas[i])));
 
       if (effectiveCgpas[i] != null) {
-        effCgpaPoints.add(Offset(x, _y(effectiveCgpas[i]!)));
+        effCgpaPoints.add(Offset(x, yCoord(effectiveCgpas[i]!)));
       }
       if (improvementGpas[i] != null) {
-        impGpaPoints.add(Offset(x, _y(improvementGpas[i]!)));
+        impGpaPoints.add(Offset(x, yCoord(improvementGpas[i]!)));
       }
     }
 
@@ -626,44 +953,214 @@ class CgpaLineChartPainter extends CustomPainter {
       if (!showPredictions && i > lastActualIndex) continue;
       final double x = paddingLeft + (i * xStep);
       final bool isActual = i <= lastActualIndex;
+      final bool isSelected = selectedIndex == i;
 
       // --- Official CGPA dot ---
       if (showMainCgpa) {
         final val = isActual ? (actualCgpas[i] ?? 0.0) : projectedCgpas[i];
-        final pt = Offset(x, _y(projectedCgpas[i]));
-        if (isActual && actualCgpas[i] != null) {
-          _drawDot(canvas, pt, 5.5, themeColors.primary, themeColors.surface);
-        } else {
-          _drawDotOutline(canvas, pt, 4.5, themeColors.primary.withValues(alpha: 0.6), themeColors.surface);
+        final pt = Offset(x, yCoord(projectedCgpas[i]));
+        if (isSelected) {
+          _drawHalo(canvas, pt, themeColors.primary, 9.5);
         }
-        if (val > 0) _drawLabel(canvas, tp, val, pt, themeColors.primary, isActual);
+        if (isActual && actualCgpas[i] != null) {
+          _drawDot(canvas, pt, isSelected ? 6.5 : 5.5, themeColors.primary, themeColors.surface);
+        } else {
+          _drawDotOutline(canvas, pt, isSelected ? 5.5 : 4.5, themeColors.primary.withValues(alpha: 0.6), themeColors.surface);
+        }
+        if (val > 0 && !isSelected) {
+          _drawLabel(canvas, tp, val, pt, themeColors.primary, isActual);
+        }
       }
 
       // --- Official GPA dot ---
       if (showMainGpa) {
         final val = isActual ? (actualGpas[i] ?? 0.0) : projectedGpas[i];
-        final pt = Offset(x, _y(projectedGpas[i]));
-        if (isActual && actualGpas[i] != null) {
-          _drawDot(canvas, pt, 4.0, themeColors.secondary, themeColors.surface);
-        } else {
-          _drawDotOutline(canvas, pt, 3.0, themeColors.secondary.withValues(alpha: 0.6), themeColors.surface);
+        final pt = Offset(x, yCoord(projectedGpas[i]));
+        if (isSelected) {
+          _drawHalo(canvas, pt, themeColors.secondary, 8.0);
         }
-        if (val > 0) _drawLabel(canvas, tp, val, pt, themeColors.secondary, isActual, below: true);
+        if (isActual && actualGpas[i] != null) {
+          _drawDot(canvas, pt, isSelected ? 5.0 : 4.0, themeColors.secondary, themeColors.surface);
+        } else {
+          _drawDotOutline(canvas, pt, isSelected ? 4.0 : 3.0, themeColors.secondary.withValues(alpha: 0.6), themeColors.surface);
+        }
+        if (val > 0 && !isSelected) {
+          _drawLabel(canvas, tp, val, pt, themeColors.secondary, isActual, below: true);
+        }
       }
 
       // --- Effective CGPA dot ---
       if (showEffectiveCgpa && effectiveCgpas[i] != null) {
-        final pt = Offset(x, _y(effectiveCgpas[i]!));
-        _drawDot(canvas, pt, 4.5, ambColor, themeColors.surface);
-        _drawLabel(canvas, tp, effectiveCgpas[i]!, pt, ambColor, true, offset: const Offset(0, -16));
+        final pt = Offset(x, yCoord(effectiveCgpas[i]!));
+        if (isSelected) {
+          _drawHalo(canvas, pt, ambColor, 8.5);
+        }
+        _drawDot(canvas, pt, isSelected ? 5.5 : 4.5, ambColor, themeColors.surface);
+        if (!isSelected) {
+          _drawLabel(canvas, tp, effectiveCgpas[i]!, pt, ambColor, true, offset: const Offset(0, -16));
+        }
       }
 
       // --- Improvement GPA dot ---
       if (showImprovementGpa && improvementGpas[i] != null) {
-        final pt = Offset(x, _y(improvementGpas[i]!));
-        _drawDotOutline(canvas, pt, 3.5, impColor, themeColors.surface);
-        _drawLabel(canvas, tp, improvementGpas[i]!, pt, impColor, true, below: true);
+        final pt = Offset(x, yCoord(improvementGpas[i]!));
+        if (isSelected) {
+          _drawHalo(canvas, pt, impColor, 7.5);
+        }
+        _drawDotOutline(canvas, pt, isSelected ? 4.5 : 3.5, impColor, themeColors.surface);
+        if (!isSelected) {
+          _drawLabel(canvas, tp, improvementGpas[i]!, pt, impColor, true, below: true);
+        }
       }
+    }
+
+    // ── Floating canvas tooltip for selected/hovered semester ───────────────
+    if (selectedIndex != null &&
+        selectedIndex! >= 0 &&
+        selectedIndex! < totalSemesters &&
+        (showPredictions || selectedIndex! <= lastActualIndex)) {
+      _drawTooltipCard(
+        canvas,
+        size,
+        paddingLeft,
+        paddingRight,
+        paddingTop,
+        paddingBottom,
+        selectedIndex!,
+        xStep,
+        yCoord,
+      );
+    }
+  }
+
+  void _drawHalo(Canvas canvas, Offset center, Color color, double radius) {
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = color.withValues(alpha: 0.22)
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  void _drawTooltipCard(
+    Canvas canvas,
+    Size size,
+    double paddingLeft,
+    double paddingRight,
+    double paddingTop,
+    double paddingBottom,
+    int index,
+    double xStep,
+    double Function(double) yCoord,
+  ) {
+    final bool isActual = index <= lastActualIndex;
+    final List<({String text, Color color})> rows = [];
+
+    if (showMainCgpa) {
+      final val = isActual ? (actualCgpas[index] ?? projectedCgpas[index]) : projectedCgpas[index];
+      if (val > 0) {
+        rows.add((text: '${isActual ? 'CGPA' : 'Proj'}: ${val.toStringAsFixed(2)}', color: themeColors.primary));
+      }
+    }
+    if (showMainGpa) {
+      final val = isActual ? (actualGpas[index] ?? projectedGpas[index]) : projectedGpas[index];
+      if (val > 0) {
+        rows.add((text: '${isActual ? 'GPA' : 'Target'}: ${val.toStringAsFixed(2)}', color: themeColors.secondary));
+      }
+    }
+    if (showEffectiveCgpa && effectiveCgpas[index] != null) {
+      rows.add((text: 'Eff CGPA: ${effectiveCgpas[index]!.toStringAsFixed(2)}', color: ambColor));
+    }
+    if (showImprovementGpa && improvementGpas[index] != null) {
+      rows.add((text: 'Eff GPA: ${improvementGpas[index]!.toStringAsFixed(2)}', color: impColor));
+    }
+
+    if (rows.isEmpty) return;
+
+    final headerTp = TextPainter(
+      text: TextSpan(
+        text: 'Semester ${index + 1}${isActual ? '' : ' (Projected)'}',
+        style: TextStyle(
+          color: themeColors.onSurface,
+          fontSize: 9.5,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    final linePainters = rows
+        .map((r) => TextPainter(
+              text: TextSpan(
+                text: r.text,
+                style: TextStyle(
+                  color: r.color,
+                  fontSize: 9.0,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              textDirection: TextDirection.ltr,
+            )..layout())
+        .toList();
+
+    double contentW = headerTp.width;
+    for (final lp in linePainters) {
+      if (lp.width + 10 > contentW) contentW = lp.width + 10;
+    }
+
+    const double boxPadX = 8.0;
+    const double boxPadY = 6.0;
+    const double rowGap = 2.0;
+    final double boxW = contentW + boxPadX * 2;
+    final double rowsH = linePainters.fold<double>(0.0, (sum, lp) => sum + lp.height + rowGap);
+    final double boxH = boxPadY * 2 + headerTp.height + 3 + rowsH;
+
+    final double anchorX = paddingLeft + (index * xStep);
+    final double focusVal = showMainCgpa
+        ? (isActual ? (actualCgpas[index] ?? projectedCgpas[index]) : projectedCgpas[index])
+        : projectedGpas[index];
+    final double anchorY = yCoord(focusVal);
+
+    final bool placeLeft = anchorX + 10 + boxW > size.width - paddingRight;
+    final double left = (placeLeft ? anchorX - boxW - 10 : anchorX + 10)
+        .clamp(paddingLeft, (size.width - paddingRight - boxW).clamp(paddingLeft, size.width));
+    final double top = (anchorY - boxH / 2)
+        .clamp(paddingTop, (size.height - paddingBottom - boxH).clamp(paddingTop, size.height));
+
+    final rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(left, top, boxW, boxH),
+      const Radius.circular(8),
+    );
+    canvas.drawRRect(
+      rrect.shift(const Offset(0, 2)),
+      Paint()..color = Colors.black.withValues(alpha: 0.12),
+    );
+    canvas.drawRRect(
+      rrect,
+      Paint()..color = themeColors.surfaceContainerHighest.withValues(alpha: 0.96),
+    );
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..color = themeColors.primary.withValues(alpha: 0.25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+
+    double curY = top + boxPadY;
+    headerTp.paint(canvas, Offset(left + boxPadX, curY));
+    curY += headerTp.height + 3;
+
+    for (int j = 0; j < rows.length; j++) {
+      final lp = linePainters[j];
+      canvas.drawCircle(
+        Offset(left + boxPadX + 3, curY + lp.height / 2),
+        2.5,
+        Paint()..color = rows[j].color,
+      );
+      lp.paint(canvas, Offset(left + boxPadX + 9, curY));
+      curY += lp.height + rowGap;
     }
   }
 

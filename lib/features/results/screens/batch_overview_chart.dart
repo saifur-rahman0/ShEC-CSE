@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/batch_member_result.dart';
 
 // ============================================================
@@ -239,10 +240,50 @@ class BatchCgpaDistributionChart extends StatelessWidget {
 //  Line chart showing batch-average GPA per semester (1–8).
 // ============================================================
 
-class BatchGpaTrendChart extends StatelessWidget {
+class BatchGpaTrendChart extends StatefulWidget {
   final List<BatchMemberResult> results;
 
   const BatchGpaTrendChart({super.key, required this.results});
+
+  @override
+  State<BatchGpaTrendChart> createState() => _BatchGpaTrendChartState();
+}
+
+class _BatchGpaTrendChartState extends State<BatchGpaTrendChart> {
+  int? _pinnedIndex;
+  int? _hoveredIndex;
+
+  int? _hitTestSem(double dx, double width, List<double?> avgGpas) {
+    const double pL = 32.0, pR = 8.0;
+    final double w = width - pL - pR;
+    if (w <= 0) return null;
+    int? nearest;
+    double bestDist = double.infinity;
+    for (int i = 0; i < 8; i++) {
+      if (avgGpas[i] == null) continue;
+      final x = pL + (i / 7.0) * w;
+      final dist = (dx - x).abs();
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearest = i;
+      }
+    }
+    return nearest;
+  }
+
+  void _onTouch(double dx, double width, List<double?> avgGpas, {bool toggleIfSame = false}) {
+    final idx = _hitTestSem(dx, width, avgGpas);
+    if (idx == null) return;
+    if (toggleIfSame && _pinnedIndex == idx) {
+      HapticFeedback.selectionClick();
+      setState(() => _pinnedIndex = null);
+      return;
+    }
+    if (_pinnedIndex != idx) {
+      HapticFeedback.selectionClick();
+      setState(() => _pinnedIndex = idx);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -250,17 +291,19 @@ class BatchGpaTrendChart extends StatelessWidget {
 
     // Compute per-semester average GPA across all students
     final Map<int, List<double>> gpasBySem = {};
-    for (var r in results) {
+    for (var r in widget.results) {
       final sem = r.result.semester ?? parseSemesterFromExamName(r.result.examName);
       final gpa = double.tryParse(r.result.gpa) ?? 0.0;
       if (gpa > 0.0) gpasBySem.putIfAbsent(sem, () => []).add(gpa);
     }
 
     final List<double?> avgGpas = List.filled(8, null);
+    final List<int> counts = List.filled(8, 0);
     for (int s = 1; s <= 8; s++) {
       final list = gpasBySem[s];
       if (list != null && list.isNotEmpty) {
         avgGpas[s - 1] = list.reduce((a, b) => a + b) / list.length;
+        counts[s - 1] = list.length;
       }
     }
 
@@ -276,6 +319,10 @@ class BatchGpaTrendChart extends StatelessWidget {
       );
     }
 
+    final int? activeIdx = (_hoveredIndex != null && avgGpas[_hoveredIndex!] != null)
+        ? _hoveredIndex
+        : (_pinnedIndex != null && avgGpas[_pinnedIndex!] != null ? _pinnedIndex : null);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -283,30 +330,89 @@ class BatchGpaTrendChart extends StatelessWidget {
           children: [
             Icon(Icons.show_chart_rounded, size: 14, color: colors.primary),
             const SizedBox(width: 6),
-            Text(
-              'Semester-Wise Avg GPA Trend',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: colors.onSurface.withValues(alpha: 0.8)),
+            Flexible(
+              child: Text(
+                'Semester-Wise Avg GPA Trend',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: colors.onSurface.withValues(alpha: 0.8)),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: activeIdx != null
+                    ? colors.primary.withValues(alpha: 0.12)
+                    : colors.surfaceContainerHighest.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                activeIdx != null
+                    ? 'S${activeIdx + 1}: ${avgGpas[activeIdx]!.toStringAsFixed(2)} (${counts[activeIdx]})'
+                    : 'Tap / hover',
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.bold,
+                  color: activeIdx != null
+                      ? colors.primary
+                      : colors.onSurface.withValues(alpha: 0.5),
+                ),
+              ),
             ),
           ],
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: CustomPaint(
-            painter: _GpaTrendPainter(avgGpas: avgGpas, colors: colors),
-            size: Size.infinite,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              return MouseRegion(
+                cursor: SystemMouseCursors.click,
+                onHover: (e) {
+                  final idx = _hitTestSem(e.localPosition.dx, width, avgGpas);
+                  if (_hoveredIndex != idx) setState(() => _hoveredIndex = idx);
+                },
+                onExit: (_) {
+                  if (_hoveredIndex != null) setState(() => _hoveredIndex = null);
+                },
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) => _onTouch(d.localPosition.dx, width, avgGpas, toggleIfSame: true),
+                  onHorizontalDragStart: (d) => _onTouch(d.localPosition.dx, width, avgGpas),
+                  onHorizontalDragUpdate: (d) => _onTouch(d.localPosition.dx, width, avgGpas),
+                  onLongPressStart: (d) => _onTouch(d.localPosition.dx, width, avgGpas),
+                  onLongPressMoveUpdate: (d) => _onTouch(d.localPosition.dx, width, avgGpas),
+                  child: CustomPaint(
+                    painter: _GpaTrendPainter(
+                      avgGpas: avgGpas,
+                      colors: colors,
+                      selectedIndex: activeIdx,
+                    ),
+                    size: Size.infinite,
+                  ),
+                ),
+              );
+            },
           ),
         ),
         const SizedBox(height: 4),
         // X-axis labels
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: List.generate(8, (i) => Expanded(
-            child: Text(
-              'S${i + 1}',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 9, color: colors.onSurface.withValues(alpha: 0.45)),
-            ),
-          )),
+          children: List.generate(8, (i) {
+            final isSel = activeIdx == i;
+            return Expanded(
+              child: Text(
+                'S${i + 1}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: isSel ? 9.5 : 9,
+                  fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                  color: isSel ? colors.primary : colors.onSurface.withValues(alpha: 0.45),
+                ),
+              ),
+            );
+          }),
         ),
       ],
     );
@@ -316,8 +422,13 @@ class BatchGpaTrendChart extends StatelessWidget {
 class _GpaTrendPainter extends CustomPainter {
   final List<double?> avgGpas;
   final ColorScheme colors;
+  final int? selectedIndex;
 
-  _GpaTrendPainter({required this.avgGpas, required this.colors});
+  _GpaTrendPainter({
+    required this.avgGpas,
+    required this.colors,
+    this.selectedIndex,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -412,11 +523,29 @@ class _GpaTrendPainter extends CustomPainter {
       if (avgGpas[i] == null) continue;
       final pt = points[ptIdx++];
       final val = avgGpas[i]!;
+      final isSel = selectedIndex == i;
+
+      if (isSel) {
+        canvas.drawLine(
+          Offset(pt.dx, pT),
+          Offset(pt.dx, size.height - pB),
+          Paint()
+            ..color = colors.primary.withValues(alpha: 0.35)
+            ..strokeWidth = 1.2,
+        );
+        canvas.drawCircle(
+          pt,
+          8.5,
+          Paint()
+            ..color = colors.primary.withValues(alpha: 0.2)
+            ..style = PaintingStyle.fill,
+        );
+      }
 
       // Outer dot
-      canvas.drawCircle(pt, 4.0, Paint()..color = colors.primary..style = PaintingStyle.fill);
+      canvas.drawCircle(pt, isSel ? 5.5 : 4.0, Paint()..color = colors.primary..style = PaintingStyle.fill);
       // Inner ring (white)
-      canvas.drawCircle(pt, 4.0, Paint()..color = colors.surface..strokeWidth = 1.5..style = PaintingStyle.stroke);
+      canvas.drawCircle(pt, isSel ? 5.5 : 4.0, Paint()..color = colors.surface..strokeWidth = 1.5..style = PaintingStyle.stroke);
 
       // Value label above dot
       final tp = TextPainter(
@@ -424,17 +553,19 @@ class _GpaTrendPainter extends CustomPainter {
           text: val.toStringAsFixed(2),
           style: TextStyle(
             color: colors.primary,
-            fontSize: 7.5,
+            fontSize: isSel ? 9.0 : 7.5,
             fontWeight: FontWeight.bold,
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(pt.dx - tp.width / 2, pt.dy - tp.height - 4));
+      tp.paint(canvas, Offset(pt.dx - tp.width / 2, pt.dy - tp.height - (isSel ? 6 : 4)));
     }
   }
 
   @override
   bool shouldRepaint(_GpaTrendPainter old) =>
-      old.avgGpas != avgGpas || old.colors != colors;
+      old.avgGpas != avgGpas ||
+      old.colors != colors ||
+      old.selectedIndex != selectedIndex;
 }
