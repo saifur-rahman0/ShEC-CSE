@@ -37,16 +37,26 @@ jobs:
           cache: true
 
       - name: Create .env File
+        env:
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
+          SECRET_KEY_INPUT: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SERVICE_ROLE_INPUT: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          echo "${{ secrets.ENV_FILE }}" > .env
-          # Extract Supabase config if present in .env
-          if [ -z "${{ secrets.SUPABASE_SECRET_KEY }}" ] && [ -z "${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" ]; then
-            EXTRACTED_KEY=$(grep -E '^(SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env | head -n 1 | cut -d '=' -f2-)
+          if [ -n "$ENV_FILE_CONTENT" ]; then
+            printf '%s\n' "$ENV_FILE_CONTENT" > .env
+          elif [ ! -f .env ]; then
+            touch .env
+          fi
+
+          # Extract Supabase secret key from .env if not provided as dedicated GitHub Secret
+          if [ -z "$SECRET_KEY_INPUT" ] && [ -z "$SERVICE_ROLE_INPUT" ]; then
+            EXTRACTED_KEY=$(grep -E '^(SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env | head -n 1 | cut -d '=' -f2- | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^["'\'']//' -e 's/["'\'']$//' || true)
             if [ -n "$EXTRACTED_KEY" ]; then
-              echo "FOUND_SUPABASE_KEY=$EXTRACTED_KEY" >> $GITHUB_ENV
+              echo "FOUND_SUPABASE_KEY=$EXTRACTED_KEY" >> "$GITHUB_ENV"
             fi
           fi
-          # Security: Strip secret key from .env so it NEVER gets bundled inside client APK assets
+
+          # Security: Strip secret keys from .env so they NEVER get bundled inside client APK assets
           sed -i '/^SUPABASE_SECRET_KEY=/d' .env
           sed -i '/^SUPABASE_SERVICE_ROLE_KEY=/d' .env
 
@@ -69,16 +79,20 @@ jobs:
           sed -i "s/^version: .*/version: ${CLEAN_VERSION}+${BUILD_NUMBER}/" pubspec.yaml
 
       - name: Configure Android Release Signing
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-          printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
-            "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n" \
+              "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+            echo "Configured release keystore signing."
+          else
+            echo "KEYSTORE_BASE64 secret not set; falling back to default signing."
+          fi
 
       - name: Build APK (Release)
         env:
@@ -112,8 +126,12 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY || env.FOUND_SUPABASE_KEY }}
           TAG_NAME: ${{ github.event.inputs.tag_name || github.ref_name }}
           REPO: ${{ github.repository }}
-        if: ${{ env.SUPABASE_SECRET_KEY != '' }}
         run: |
+          if [ -z "$SUPABASE_SECRET_KEY" ]; then
+            echo "SUPABASE_SECRET_KEY not configured; skipping Supabase app_updates sync."
+            exit 0
+          fi
+
           # Strip leading 'v' if present (e.g., v1.0.0 -> 1.0.0)
           CLEAN_VERSION="${TAG_NAME#v}"
           BUILD_NUMBER="${{ github.run_number }}"
@@ -122,17 +140,18 @@ jobs:
           echo "Registering update in Supabase: v${CLEAN_VERSION} (Build ${BUILD_NUMBER})"
           echo "Download URL: ${DOWNLOAD_URL}"
 
-          curl -f -s -X POST "${SUPABASE_URL}/rest/v1/app_updates" \
+          PAYLOAD=$(jq -n \
+            --arg version "$CLEAN_VERSION" \
+            --argjson build_number "$BUILD_NUMBER" \
+            --arg download_url "$DOWNLOAD_URL" \
+            --arg release_notes "Automatically released via GitHub Actions for ${TAG_NAME}" \
+            '{version: $version, build_number: $build_number, download_url: $download_url, release_notes: $release_notes, is_major: false}')
+
+          curl -f -sS -X POST "${SUPABASE_URL}/rest/v1/app_updates" \
             -H "apikey: ${SUPABASE_SECRET_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_SECRET_KEY}" \
             -H "Content-Type: application/json" \
             -H "Prefer: return=minimal" \
-            -d "{
-              \"version\": \"${CLEAN_VERSION}\",
-              \"build_number\": ${BUILD_NUMBER},
-              \"download_url\": \"${DOWNLOAD_URL}\",
-              \"release_notes\": \"Automatically released via GitHub Actions for ${TAG_NAME}\",
-              \"is_major\": false
-            }"
+            -d "$PAYLOAD"
           echo "Successfully notified Supabase! Active apps will receive the update instantly."
 
