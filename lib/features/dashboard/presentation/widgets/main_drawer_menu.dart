@@ -481,12 +481,40 @@ class MainDrawerMenu extends StatefulWidget {
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              Text(
-                                                force ? 'Critical Update Required!' : 'New Version Available!',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                  color: colors.primary,
-                                                ),
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      (updateService.isMajor || force)
+                                                          ? 'Critical Major Update!'
+                                                          : 'New Version Available!',
+                                                      style: TextStyle(
+                                                        fontWeight: FontWeight.bold,
+                                                        color: (updateService.isMajor || force)
+                                                            ? Colors.redAccent
+                                                            : colors.primary,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (updateService.isMajor || force) ...[
+                                                    const SizedBox(width: 6),
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.redAccent,
+                                                        borderRadius: BorderRadius.circular(6),
+                                                      ),
+                                                      child: const Text(
+                                                        'MAJOR',
+                                                        style: TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 9,
+                                                          fontWeight: FontWeight.bold,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
                                               ),
                                               const SizedBox(height: 2),
                                               Text(

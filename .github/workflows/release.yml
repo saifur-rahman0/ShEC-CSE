@@ -10,6 +10,10 @@ on:
         description: 'Release Tag (e.g., v1.0.1)'
         required: true
         default: 'v1.0.1'
+      build_number:
+        description: 'Optional Build Number (leave blank for auto run_number)'
+        required: false
+        default: ''
       release_notes:
         description: 'Release Notes (optional; auto-collects commits if blank)'
         required: false
@@ -75,12 +79,59 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Inject Release Version into App
+      - name: Prepare Release Metadata
         env:
           TAG_NAME: ${{ github.event.inputs.tag_name || github.ref_name }}
+          INPUT_BUILD: ${{ github.event.inputs.build_number }}
+          INPUT_NOTES: ${{ github.event.inputs.release_notes }}
+          INPUT_IS_MAJOR: ${{ github.event.inputs.is_major }}
         run: |
+          git fetch --tags --force >/dev/null 2>&1 || true
+
           CLEAN_VERSION="${TAG_NAME#v}"
-          BUILD_NUMBER="${{ github.run_number }}"
+          if [ -n "$INPUT_BUILD" ]; then
+            BUILD_NUMBER="$INPUT_BUILD"
+          else
+            BUILD_NUMBER="${{ github.run_number }}"
+          fi
+
+          # 1) workflow_dispatch input -> 2) annotated git tag message -> 3) commits since previous tag
+          RAW_NOTES="$INPUT_NOTES"
+          if [ -z "$RAW_NOTES" ]; then
+            RAW_NOTES=$(git for-each-ref --format='%(contents)' "refs/tags/${TAG_NAME}" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' | sed -e 's/[[:space:]]*$//' || true)
+          fi
+          if [ -z "$RAW_NOTES" ]; then
+            PREV_TAG=$(git describe --tags --abbrev=0 "${TAG_NAME}^" 2>/dev/null || git tag --sort=-creatordate | grep -vx "$TAG_NAME" | head -n 1 || true)
+            if [ -n "$PREV_TAG" ]; then
+              RAW_NOTES=$(git log "${PREV_TAG}..HEAD" --pretty=format:"• %s" -n 15 || true)
+            else
+              RAW_NOTES=$(git log --pretty=format:"• %s" -n 10 || true)
+            fi
+          fi
+
+          IS_MAJOR=false
+          if [ "$INPUT_IS_MAJOR" = "true" ] || echo "$RAW_NOTES $TAG_NAME" | grep -qiE '\[major\]|BREAKING:'; then
+            IS_MAJOR=true
+          fi
+
+          # Strip leading [major] marker cleanly for display while keeping the rest of the notes
+          RELEASE_NOTES=$(printf '%s' "$RAW_NOTES" | sed -E 's/^\[major\][[:space:]]*//I')
+          if [ -z "$RELEASE_NOTES" ]; then
+            RELEASE_NOTES="Release ${TAG_NAME}"
+          fi
+
+          echo "Prepared release: v${CLEAN_VERSION} (Build ${BUILD_NUMBER}, is_major=${IS_MAJOR})"
+          echo "CLEAN_VERSION=${CLEAN_VERSION}" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=${BUILD_NUMBER}" >> "$GITHUB_ENV"
+          echo "IS_MAJOR=${IS_MAJOR}" >> "$GITHUB_ENV"
+          {
+            echo "RELEASE_NOTES<<__SHEC_NOTES_EOF__"
+            printf '%s\n' "$RELEASE_NOTES"
+            echo "__SHEC_NOTES_EOF__"
+          } >> "$GITHUB_ENV"
+
+      - name: Inject Release Version into App
+        run: |
           echo "Injecting Version: ${CLEAN_VERSION} (Build ${BUILD_NUMBER})"
 
           # Update static version constants in update_service.dart so the installed APK knows its own version
@@ -107,11 +158,7 @@ jobs:
           fi
 
       - name: Build APK (Release)
-        env:
-          TAG_NAME: ${{ github.event.inputs.tag_name || github.ref_name }}
         run: |
-          CLEAN_VERSION="${TAG_NAME#v}"
-          BUILD_NUMBER="${{ github.run_number }}"
           flutter build apk --release --build-name="${CLEAN_VERSION}" --build-number="${BUILD_NUMBER}"
 
       - name: Rename APK
@@ -124,9 +171,10 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
           name: Release ${{ github.event.inputs.tag_name || github.ref_name }}
+          body: ${{ env.RELEASE_NOTES }}
           draft: false
           prerelease: false
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             ShEC-CPC-release.apk
         env:
@@ -137,8 +185,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://uwysmihmfdoftvsvyqad.supabase.co' }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY || env.FOUND_SUPABASE_KEY }}
           TAG_NAME: ${{ github.event.inputs.tag_name || github.ref_name }}
-          INPUT_NOTES: ${{ github.event.inputs.release_notes }}
-          INPUT_IS_MAJOR: ${{ github.event.inputs.is_major }}
           REPO: ${{ github.repository }}
         run: |
           if [ -z "$SUPABASE_SECRET_KEY" ]; then
@@ -146,34 +192,7 @@ jobs:
             exit 0
           fi
 
-          # Strip leading 'v' if present (e.g., v1.0.0 -> 1.0.0)
-          CLEAN_VERSION="${TAG_NAME#v}"
-          BUILD_NUMBER="${{ github.run_number }}"
           DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG_NAME}/ShEC-CPC-release.apk"
-
-          # Resolve Release Notes:
-          # 1) workflow_dispatch input -> 2) annotated git tag message -> 3) commits since previous tag
-          RELEASE_NOTES="$INPUT_NOTES"
-          if [ -z "$RELEASE_NOTES" ]; then
-            RELEASE_NOTES=$(git for-each-ref --format='%(contents)' "refs/tags/${TAG_NAME}" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' | sed -e 's/[[:space:]]*$//' || true)
-          fi
-          if [ -z "$RELEASE_NOTES" ]; then
-            PREV_TAG=$(git describe --tags --abbrev=0 "${TAG_NAME}^" 2>/dev/null || git tag --sort=-creatordate | grep -vx "$TAG_NAME" | head -n 1 || true)
-            if [ -n "$PREV_TAG" ]; then
-              RELEASE_NOTES=$(git log "${PREV_TAG}..HEAD" --pretty=format:"• %s" -n 15 || true)
-            else
-              RELEASE_NOTES=$(git log --pretty=format:"• %s" -n 10 || true)
-            fi
-          fi
-          if [ -z "$RELEASE_NOTES" ]; then
-            RELEASE_NOTES="Release ${TAG_NAME}"
-          fi
-
-          # Determine Major flag (workflow_dispatch boolean or [major] / BREAKING marker)
-          IS_MAJOR=false
-          if [ "$INPUT_IS_MAJOR" = "true" ] || echo "$RELEASE_NOTES $TAG_NAME" | grep -qiE '\[major\]|BREAKING:'; then
-            IS_MAJOR=true
-          fi
 
           echo "Registering update in Supabase: v${CLEAN_VERSION} (Build ${BUILD_NUMBER}, is_major=${IS_MAJOR})"
           echo "Download URL: ${DOWNLOAD_URL}"
