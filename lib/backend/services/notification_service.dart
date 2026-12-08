@@ -256,7 +256,7 @@ class NotificationService {
     } else if (table == 'app_updates') {
       final downloadUrl = data['download_url']?.toString();
       if (downloadUrl != null && downloadUrl.isNotEmpty) {
-        UpdateService.instance.triggerUpdate();
+        UpdateService.instance.downloadAndInstallUpdate(customUrl: downloadUrl);
       } else {
         UpdateService.instance.checkForUpdates();
       }

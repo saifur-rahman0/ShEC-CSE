@@ -218,14 +218,15 @@ class MainDrawerMenu extends StatefulWidget {
   static void showUpdateDialog(BuildContext parentContext, {bool force = false}) {
     final colors = Theme.of(parentContext).colorScheme;
     final updateService = UpdateService.instance;
+    updateService.initPackageInfo();
     updateService.fetchUpdateHistory();
 
     showDialog(
       context: parentContext,
       barrierDismissible: !force,
       builder: (dialogContext) {
-        final versionController = TextEditingController(text: '1.0.1');
-        final buildController = TextEditingController(text: '${UpdateService.currentBuildNumber + 1}');
+        final versionController = TextEditingController(text: updateService.installedVersion);
+        final buildController = TextEditingController(text: '${updateService.installedBuildNumber + 1}');
         final urlController = TextEditingController();
         final notesController = TextEditingController();
         bool isPublishTab = false;
@@ -241,7 +242,7 @@ class MainDrawerMenu extends StatefulWidget {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
-                width: MediaQuery.of(context).size.width * 0.85,
+                width: MediaQuery.of(context).size.width * 0.88,
                 padding: const EdgeInsets.all(20.0),
                 child: SingleChildScrollView(
                   child: Column(
@@ -251,11 +252,12 @@ class MainDrawerMenu extends StatefulWidget {
                         children: [
                           Icon(Icons.system_update_outlined, color: colors.primary, size: 24),
                           const SizedBox(width: 10),
-                          const Text(
-                            'App Update',
-                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                          const Expanded(
+                            child: Text(
+                              'App Update',
+                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                            ),
                           ),
-                          const Spacer(),
                           if (!force)
                             IconButton(
                               icon: const Icon(Icons.close, size: 20),
@@ -264,6 +266,38 @@ class MainDrawerMenu extends StatefulWidget {
                         ],
                       ),
                       const Divider(thickness: 0.5),
+                      const SizedBox(height: 6),
+
+                      // Always show currently installed app version
+                      ListenableBuilder(
+                        listenable: updateService,
+                        builder: (context, _) {
+                          return Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.verified_outlined, size: 15, color: colors.primary),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Current Version: v${updateService.installedVersion} (Build ${updateService.installedBuildNumber})',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: colors.onSurface.withValues(alpha: 0.85),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                       const SizedBox(height: 10),
 
                       if (isSuperUser && !force) ...[
@@ -325,7 +359,7 @@ class MainDrawerMenu extends StatefulWidget {
                       if (isPublishTab && isSuperUser && !force) ...[
                         _buildInputField(colors, 'Version Name', versionController, 'e.g. 1.0.1'),
                         const SizedBox(height: 10),
-                        _buildInputField(colors, 'Build Number', buildController, 'e.g. 2', isNumber: true),
+                        _buildInputField(colors, 'Build Number', buildController, 'e.g. 15', isNumber: true),
                         const SizedBox(height: 10),
                         _buildInputField(colors, 'APK Download URL', urlController, 'e.g. https://...'),
                         const SizedBox(height: 10),
@@ -333,8 +367,9 @@ class MainDrawerMenu extends StatefulWidget {
                         const SizedBox(height: 15),
                         Row(
                           children: [
-                            const Text('Mark as Major Update', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                            const Spacer(),
+                            const Expanded(
+                              child: Text('Mark as Major Update', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            ),
                             Switch.adaptive(
                               value: isMajorSelected,
                               activeColor: colors.primary,
@@ -389,7 +424,9 @@ class MainDrawerMenu extends StatefulWidget {
                                       );
                                     }
                                   } finally {
-                                    setDialogState(() => isActionLoading = false);
+                                    if (context.mounted) {
+                                      setDialogState(() => isActionLoading = false);
+                                    }
                                   }
                                 },
                           style: ElevatedButton.styleFrom(
@@ -412,6 +449,7 @@ class MainDrawerMenu extends StatefulWidget {
                           builder: (context, _) {
                             final hasUpdate = updateService.hasUpdate;
                             final isLoading = updateService.isLoading;
+                            final isDownloading = updateService.isDownloading;
 
                             if (isLoading) {
                               return const Padding(
@@ -419,6 +457,10 @@ class MainDrawerMenu extends StatefulWidget {
                                 child: Center(child: CircularProgressIndicator()),
                               );
                             }
+
+                            final Widget downloadProgressCard = isDownloading
+                                ? _buildInAppDownloadCard(updateService, colors)
+                                : const SizedBox.shrink();
 
                             final Widget mainContent;
                             if (hasUpdate) {
@@ -446,9 +488,17 @@ class MainDrawerMenu extends StatefulWidget {
                                                   color: colors.primary,
                                                 ),
                                               ),
+                                              const SizedBox(height: 2),
                                               Text(
-                                                'Version ${updateService.latestVersion} (Build ${updateService.latestBuildNumber})',
-                                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                                                'Latest: v${updateService.latestVersion} (Build ${updateService.latestBuildNumber})',
+                                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                              ),
+                                              Text(
+                                                'Installed: v${updateService.installedVersion} (Build ${updateService.installedBuildNumber})',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: colors.onSurface.withValues(alpha: 0.65),
+                                                ),
                                               ),
                                             ],
                                           ),
@@ -456,7 +506,7 @@ class MainDrawerMenu extends StatefulWidget {
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(height: 15),
+                                  const SizedBox(height: 14),
                                   if (updateService.releaseNotes.isNotEmpty) ...[
                                     const Align(
                                       alignment: Alignment.centerLeft,
@@ -479,41 +529,105 @@ class MainDrawerMenu extends StatefulWidget {
                                           updateService.releaseNotes,
                                           style: TextStyle(
                                             fontSize: 12,
-                                            color: colors.onSurface.withValues(alpha: 0.7),
+                                            color: colors.onSurface.withValues(alpha: 0.75),
                                           ),
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(height: 20),
+                                    const SizedBox(height: 16),
                                   ],
-                                  ElevatedButton.icon(
-                                    onPressed: () async {
-                                      try {
-                                        await updateService.triggerUpdate();
-                                      } catch (e) {
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(parentContext).showSnackBar(
-                                            SnackBar(content: Text('Error: $e')),
-                                          );
+                                  if (isDownloading) ...[
+                                    downloadProgressCard,
+                                    const SizedBox(height: 10),
+                                  ] else if (updateService.downloadedApkPath != null) ...[
+                                    ElevatedButton.icon(
+                                      onPressed: () async {
+                                        try {
+                                          await updateService.installDownloadedApk();
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(parentContext).showSnackBar(
+                                              SnackBar(content: Text('Install error: $e')),
+                                            );
+                                          }
                                         }
-                                      }
-                                    },
-                                    icon: const Icon(Icons.download, size: 18),
-                                    label: const Text('Download & Install Now', style: TextStyle(fontWeight: FontWeight.bold)),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.redAccent,
-                                      foregroundColor: Colors.white,
-                                      minimumSize: const Size(double.infinity, 45),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                      elevation: 2,
+                                      },
+                                      icon: const Icon(Icons.install_mobile_rounded, size: 18),
+                                      label: const Text(
+                                        'Install Downloaded APK',
+                                        style: TextStyle(fontWeight: FontWeight.bold),
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.green,
+                                        foregroundColor: Colors.white,
+                                        minimumSize: const Size(double.infinity, 45),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 8),
+                                    const SizedBox(height: 8),
+                                    TextButton.icon(
+                                      onPressed: () async {
+                                        try {
+                                          await updateService.downloadAndInstallUpdate();
+                                        } catch (_) {}
+                                      },
+                                      icon: const Icon(Icons.refresh, size: 16),
+                                      label: const Text('Re-download in app', style: TextStyle(fontSize: 12)),
+                                    ),
+                                  ] else ...[
+                                    ElevatedButton.icon(
+                                      onPressed: () async {
+                                        try {
+                                          await updateService.downloadAndInstallUpdate();
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(parentContext).showSnackBar(
+                                              SnackBar(content: Text('Download failed: $e')),
+                                            );
+                                          }
+                                        }
+                                      },
+                                      icon: const Icon(Icons.download, size: 18),
+                                      label: const Text('Download & Install In-App', style: TextStyle(fontWeight: FontWeight.bold)),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.redAccent,
+                                        foregroundColor: Colors.white,
+                                        minimumSize: const Size(double.infinity, 45),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        elevation: 2,
+                                      ),
+                                    ),
+                                    if (updateService.downloadError != null) ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'In-app download error: ${updateService.downloadError}',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(fontSize: 11, color: colors.error),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 4),
+                                    TextButton.icon(
+                                      onPressed: () async {
+                                        try {
+                                          await updateService.triggerUpdate();
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(parentContext).showSnackBar(
+                                              SnackBar(content: Text('Error: $e')),
+                                            );
+                                          }
+                                        }
+                                      },
+                                      icon: const Icon(Icons.open_in_browser_rounded, size: 15),
+                                      label: const Text('Open APK in Browser', style: TextStyle(fontSize: 12)),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 6),
                                   _buildGitHubButton(colors),
                                   if (force) ...[
                                     const SizedBox(height: 12),
                                     Text(
-                                      'This is a major release containing critical updates. You must download it to stay up-to-date.',
+                                      'This is a major release containing critical updates. You must install it to continue.',
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                         fontSize: 11,
@@ -527,35 +641,41 @@ class MainDrawerMenu extends StatefulWidget {
                             } else {
                               mainContent = Column(
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(vertical: 20),
-                                    child: Column(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(12),
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: Colors.green.withValues(alpha: 0.1),
+                                  if (isDownloading) ...[
+                                    downloadProgressCard,
+                                    const SizedBox(height: 12),
+                                  ] else
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(vertical: 16),
+                                      child: Column(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(12),
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: Colors.green.withValues(alpha: 0.1),
+                                            ),
+                                            child: const Icon(Icons.check_circle, color: Colors.green, size: 44),
                                           ),
-                                          child: const Icon(Icons.check_circle, color: Colors.green, size: 48),
-                                        ),
-                                        const SizedBox(height: 15),
-                                        const Text(
-                                          'You are on the latest version!',
-                                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Current Version: v${UpdateService.currentVersion} (${UpdateService.currentBuildNumber})',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: colors.onSurface.withValues(alpha: 0.5),
+                                          const SizedBox(height: 12),
+                                          const Text(
+                                            'You are on the latest version!',
+                                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                                           ),
-                                        ),
-                                      ],
+                                          if (updateService.latestVersion.isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'Latest Release: v${updateService.latestVersion} (Build ${updateService.latestBuildNumber})',
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: colors.onSurface.withValues(alpha: 0.55),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 10),
+                                  const SizedBox(height: 8),
                                   OutlinedButton.icon(
                                     onPressed: () async {
                                       await updateService.checkForUpdates();
@@ -577,7 +697,7 @@ class MainDrawerMenu extends StatefulWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 mainContent,
-                                _buildUpdateHistorySection(context, updateService, colors),
+                                _buildUpdateHistorySection(context, updateService, colors, isSuperUser: isSuperUser),
                               ],
                             );
                           },
@@ -599,6 +719,152 @@ class MainDrawerMenu extends StatefulWidget {
           },
         );
       },
+    );
+  }
+
+  static Widget _buildInAppDownloadCard(UpdateService updateService, ColorScheme colors) {
+    final progress = updateService.downloadProgress;
+    final dlMb = (updateService.downloadedBytes / (1024 * 1024)).toStringAsFixed(1);
+    final totalMb = updateService.totalBytes > 0
+        ? (updateService.totalBytes / (1024 * 1024)).toStringAsFixed(1)
+        : null;
+    final pctText = progress != null ? '${(progress * 100).toStringAsFixed(0)}%' : 'Downloading...';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2, color: colors.primary),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Downloading update APK...',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                ),
+              ),
+              Text(
+                pctText,
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: colors.primary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              backgroundColor: colors.primary.withValues(alpha: 0.15),
+              color: colors.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                totalMb != null ? '$dlMb MB / $totalMb MB' : '$dlMb MB downloaded',
+                style: TextStyle(fontSize: 11, color: colors.onSurface.withValues(alpha: 0.65)),
+              ),
+              TextButton(
+                onPressed: () => updateService.cancelDownload(),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text('Cancel', style: TextStyle(fontSize: 11.5, color: colors.error)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static void _showEditReleaseDialog(
+    BuildContext context,
+    UpdateService updateService,
+    Map<String, dynamic> update,
+  ) {
+    final notesCtrl = TextEditingController(text: (update['release_notes'] ?? '').toString());
+    bool isMajor = update['is_major'] == true;
+    bool saving = false;
+    final id = (update['id'] ?? '').toString();
+    final ver = (update['version'] ?? '').toString();
+
+    showDialog(
+      context: context,
+      builder: (dlgCtx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text('Edit Release v$ver'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: notesCtrl,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Release Notes',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Major Update (Force Install)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                value: isMajor,
+                onChanged: (v) => setDlgState(() => isMajor = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dlgCtx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: saving || id.isEmpty
+                  ? null
+                  : () async {
+                      setDlgState(() => saving = true);
+                      try {
+                        await updateService.updateReleaseMetadata(
+                          id: id,
+                          releaseNotes: notesCtrl.text,
+                          isMajor: isMajor,
+                        );
+                        if (dlgCtx.mounted) Navigator.pop(dlgCtx);
+                      } catch (e) {
+                        setDlgState(() => saving = false);
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text('Update failed: $e')),
+                          );
+                        }
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Save'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -650,8 +916,9 @@ class MainDrawerMenu extends StatefulWidget {
   static Widget _buildUpdateHistorySection(
     BuildContext context,
     UpdateService updateService,
-    ColorScheme colors,
-  ) {
+    ColorScheme colors, {
+    bool isSuperUser = false,
+  }) {
     if (updateService.isHistoryLoading && updateService.updateHistory.isEmpty) {
       return const Center(
         child: Padding(
@@ -763,22 +1030,33 @@ class MainDrawerMenu extends StatefulWidget {
                         ],
                       ),
                     ),
+                    if (isSuperUser)
+                      IconButton(
+                        icon: Icon(Icons.edit_note_rounded, size: 19, color: colors.onSurface.withValues(alpha: 0.7)),
+                        padding: const EdgeInsets.only(right: 6),
+                        constraints: const BoxConstraints(),
+                        onPressed: () => _showEditReleaseDialog(context, updateService, update),
+                        tooltip: 'Edit release notes / major flag',
+                      ),
                     if (downloadUrl.isNotEmpty)
                       IconButton(
                         icon: Icon(Icons.download_rounded, size: 18, color: colors.primary),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
-                        onPressed: () async {
-                          final Uri uri = Uri.parse(downloadUrl);
-                          try {
-                            if (await canLaunchUrl(uri)) {
-                              await launchUrl(uri, mode: LaunchMode.externalApplication);
-                            }
-                          } catch (e) {
-                            debugPrint('Error downloading update: $e');
-                          }
-                        },
-                        tooltip: 'Download this build',
+                        onPressed: updateService.isDownloading
+                            ? null
+                            : () async {
+                                try {
+                                  await updateService.downloadAndInstallUpdate(customUrl: downloadUrl);
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('Download failed: $e')),
+                                    );
+                                  }
+                                }
+                              },
+                        tooltip: 'Download & install this build in-app',
                       ),
                   ],
                 ),

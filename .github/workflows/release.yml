@@ -7,9 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g., v1.0.0)'
+        description: 'Release Tag (e.g., v1.0.1)'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.1'
+      release_notes:
+        description: 'Release Notes (optional; auto-collects commits if blank)'
+        required: false
+        default: ''
+      is_major:
+        description: 'Critical / Major Update (forces users to update)?'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -22,6 +31,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -126,6 +137,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://uwysmihmfdoftvsvyqad.supabase.co' }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY || env.FOUND_SUPABASE_KEY }}
           TAG_NAME: ${{ github.event.inputs.tag_name || github.ref_name }}
+          INPUT_NOTES: ${{ github.event.inputs.release_notes }}
+          INPUT_IS_MAJOR: ${{ github.event.inputs.is_major }}
           REPO: ${{ github.repository }}
         run: |
           if [ -z "$SUPABASE_SECRET_KEY" ]; then
@@ -138,15 +151,40 @@ jobs:
           BUILD_NUMBER="${{ github.run_number }}"
           DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG_NAME}/ShEC-CPC-release.apk"
 
-          echo "Registering update in Supabase: v${CLEAN_VERSION} (Build ${BUILD_NUMBER})"
+          # Resolve Release Notes:
+          # 1) workflow_dispatch input -> 2) annotated git tag message -> 3) commits since previous tag
+          RELEASE_NOTES="$INPUT_NOTES"
+          if [ -z "$RELEASE_NOTES" ]; then
+            RELEASE_NOTES=$(git for-each-ref --format='%(contents)' "refs/tags/${TAG_NAME}" | sed '/^-----BEGIN PGP SIGNATURE-----/,$d' | sed -e 's/[[:space:]]*$//' || true)
+          fi
+          if [ -z "$RELEASE_NOTES" ]; then
+            PREV_TAG=$(git describe --tags --abbrev=0 "${TAG_NAME}^" 2>/dev/null || git tag --sort=-creatordate | grep -vx "$TAG_NAME" | head -n 1 || true)
+            if [ -n "$PREV_TAG" ]; then
+              RELEASE_NOTES=$(git log "${PREV_TAG}..HEAD" --pretty=format:"• %s" -n 15 || true)
+            else
+              RELEASE_NOTES=$(git log --pretty=format:"• %s" -n 10 || true)
+            fi
+          fi
+          if [ -z "$RELEASE_NOTES" ]; then
+            RELEASE_NOTES="Release ${TAG_NAME}"
+          fi
+
+          # Determine Major flag (workflow_dispatch boolean or [major] / BREAKING marker)
+          IS_MAJOR=false
+          if [ "$INPUT_IS_MAJOR" = "true" ] || echo "$RELEASE_NOTES $TAG_NAME" | grep -qiE '\[major\]|BREAKING:'; then
+            IS_MAJOR=true
+          fi
+
+          echo "Registering update in Supabase: v${CLEAN_VERSION} (Build ${BUILD_NUMBER}, is_major=${IS_MAJOR})"
           echo "Download URL: ${DOWNLOAD_URL}"
 
           PAYLOAD=$(jq -n \
             --arg version "$CLEAN_VERSION" \
             --argjson build_number "$BUILD_NUMBER" \
             --arg download_url "$DOWNLOAD_URL" \
-            --arg release_notes "Automatically released via GitHub Actions for ${TAG_NAME}" \
-            '{version: $version, build_number: $build_number, download_url: $download_url, release_notes: $release_notes, is_major: false}')
+            --arg release_notes "$RELEASE_NOTES" \
+            --argjson is_major "$IS_MAJOR" \
+            '{version: $version, build_number: $build_number, download_url: $download_url, release_notes: $release_notes, is_major: $is_major}')
 
           curl -f -sS -X POST "${SUPABASE_URL}/rest/v1/app_updates" \
             -H "apikey: ${SUPABASE_SECRET_KEY}" \
